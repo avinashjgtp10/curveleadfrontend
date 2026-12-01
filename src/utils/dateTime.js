@@ -47,3 +47,9 @@ export function appointmentStatus(appointment, now = Date.now()) {
   const date = parseTimestamp(appointment.next_followup_at);
   return date && date.getTime() < now ? 'overdue' : 'upcoming';
 }
+export function scheduledAppointmentStatus(appointment, now = Date.now()) {
+  if (appointment.is_completed || appointment.dismissed_at || appointment.actionable === false) return null;
+  const date = parseTimestamp(appointment.next_followup_at);
+  if (!date) return null;
+  return date.getTime() < now ? 'overdue' : 'upcoming';
+}
