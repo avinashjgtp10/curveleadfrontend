@@ -32,7 +32,7 @@ export const SIDEBAR_NAV_ITEMS = [
   { path: '/gmb', label: 'GMB', icon: Star, roles: ['admin'] },
   { path: '/appointments', label: 'Appointments', icon: CalendarCheck, roles: ['admin', 'staff'] },
   { path: '/automations', label: 'Automations', icon: Workflow, roles: ['admin', 'staff'] },
-  { path: '/staff', label: 'Team', icon: UserCog, roles: ['admin'] },
+  { path: '/staff', label: 'Staff', icon: UserCog, roles: ['admin'] },
   { path: '/reports', label: 'Reports', icon: BarChart3, roles: ['admin'] },
   { path: '/revenue', label: 'Revenue & ROI', icon: Wallet, roles: ['admin'] },
   { path: '/coaching', label: 'Sales Coaching', icon: Lightbulb, roles: ['admin'] },
