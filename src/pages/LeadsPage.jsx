@@ -110,7 +110,9 @@ const LEADS_COLUMNS = [
   { key: 'lead_id', label: 'Lead ID', defaultOn: false },
   { key: 'date', label: 'Created', defaultOn: true },
   { key: 'phone', label: 'Phone (own column)', defaultOn: false },
+  { key: 'location', label: 'City', defaultOn: true },
   { key: 'source', label: 'Source', defaultOn: true },
+  { key: 'campaign', label: 'Campaign', defaultOn: true },
   { key: 'score', label: 'Score', defaultOn: false },
   { key: 'stage', label: 'Stage', defaultOn: true },
   { key: 'status', label: 'Status', defaultOn: false },
@@ -119,12 +121,15 @@ const LEADS_COLUMNS = [
 ];
 // Country picker for Add lead; the workspace's own country is listed first.
 const PHONE_COUNTRIES = ['IN', 'AE', 'SA', 'QA', 'OM', 'KW', 'BH', 'US', 'GB', 'CA', 'AU', 'SG', 'MY', 'NP', 'LK', 'BD'];
-const LEADS_COLUMNS_STORAGE_KEY = 'leadsTableVisibleColumns.v2';
+const LEADS_COLUMNS_STORAGE_KEY = 'leadsTableVisibleColumns.v3';
+const LEGACY_LEADS_COLUMNS_STORAGE_KEY = 'leadsTableVisibleColumns.v2';
 const loadVisibleColumns = () => {
   const defaults = Object.fromEntries(LEADS_COLUMNS.map(c => [c.key, c.defaultOn]));
   try {
     const saved = JSON.parse(localStorage.getItem(LEADS_COLUMNS_STORAGE_KEY));
     if (saved && typeof saved === 'object') return { ...defaults, ...saved };
+    const legacy = JSON.parse(localStorage.getItem(LEGACY_LEADS_COLUMNS_STORAGE_KEY));
+    if (legacy && typeof legacy === 'object') return { ...defaults, ...legacy, location: true, campaign: true };
   } catch { /* ignore invalid/missing value */ }
   return defaults;
 };
@@ -1363,7 +1368,9 @@ const LeadsPage = () => {
                       <SortTh sortKey="name" label="Name" sortState={sortState} onSort={handleSort} sticky />
                       {visibleColumns.date && <SortTh sortKey="date" label="Created" sortState={sortState} onSort={handleSort} />}
                       {visibleColumns.phone && <SortTh sortKey="phone" label="Phone" sortState={sortState} onSort={handleSort} />}
+                      {visibleColumns.location && <th className="px-3 py-3 text-left font-medium whitespace-nowrap">City</th>}
                       {visibleColumns.source && <SortTh sortKey="source" label="Source" sortState={sortState} onSort={handleSort} />}
+                      {visibleColumns.campaign && <th className="px-3 py-3 text-left font-medium whitespace-nowrap">Campaign</th>}
                       {visibleColumns.score && <SortTh sortKey="score" label="Score" sortState={sortState} onSort={handleSort} />}
                       {visibleColumns.stage && <SortTh sortKey="stage" label="Stage" sortState={sortState} onSort={handleSort} />}
                       {visibleColumns.status && <SortTh sortKey="status" label="Status" sortState={sortState} onSort={handleSort} />}
@@ -1402,7 +1409,9 @@ const LeadsPage = () => {
                         </td>
                         )}
                         {visibleColumns.phone && <td className="px-3 py-3 text-gray-700"><SearchHighlight value={l.phone} search={displayedSearch} phone /></td>}
+                        {visibleColumns.location && <td className="px-3 py-3 text-gray-600">{l.location || '—'}</td>}
                         {visibleColumns.source && <td className="px-3 py-3 text-gray-600 capitalize">{sourceLabel(l.source)}</td>}
+                        {visibleColumns.campaign && <td className="px-3 py-3 text-gray-600">{l.campaign_name || '—'}</td>}
                         {visibleColumns.score && (
                         <td className="px-3 py-3">
                           {l.lead_score ? (
