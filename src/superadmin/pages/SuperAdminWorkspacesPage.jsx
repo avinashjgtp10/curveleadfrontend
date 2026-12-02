@@ -61,6 +61,8 @@ const SuperAdminWorkspacesPage = () => {
   const [createError, setCreateError] = useState('');
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [tab, setTab] = useState('Details');
   const [drawerData, setDrawerData] = useState({ users: [], leads: [], campaigns: [], campaignTotal: 0, loading: false });
 
@@ -102,6 +104,21 @@ const SuperAdminWorkspacesPage = () => {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const count = (status) => tenants.filter(t => t.subscription_status === status).length;
+  const pageSelected = pageItems.length > 0 && pageItems.every(t => selectedIds.has(t.id));
+
+  const toggleSelect = (id) => setSelectedIds(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
+
+  const toggleSelectPage = () => setSelectedIds(prev => {
+    const next = new Set(prev);
+    if (pageSelected) pageItems.forEach(t => next.delete(t.id));
+    else pageItems.forEach(t => next.add(t.id));
+    return next;
+  });
 
   const setStatus = async (t, subscription_status) => {
     await superAdminAPI.updateTenant(t.id, { subscription_status });
@@ -150,19 +167,40 @@ const SuperAdminWorkspacesPage = () => {
     } finally { setCreating(false); }
   };
 
-  const handleDelete = async (t) => {
+  const handleBulkDelete = async () => {
+    if (!selectedIds.size || bulkDeleting) return;
+    const ids = [...selectedIds];
+    const names = ids.map(id => tenants.find(t => t.id === id)?.name || id);
+    const selectionLabel = names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
     const ok = await confirm({
-      title: 'Delete organization?',
-      message: `"${t.name}" and all of its users, leads and data will be permanently deleted. This cannot be undone.`,
+      title: `Delete ${ids.length} organization${ids.length === 1 ? '' : 's'}?`,
+      message: `Selected: ${selectionLabel}. All of their users, leads and data will be permanently deleted. This cannot be undone.`,
       confirmText: 'Delete',
     });
     if (!ok) return;
+
+    setBulkDeleting(true);
     try {
-      await superAdminAPI.deleteTenant(t.id);
-      if (selected?.id === t.id) setSelected(null);
-      load();
-    } catch (err) {
-      window.alert(err.response?.data?.error || 'Could not delete the organization.');
+      const results = await Promise.allSettled(ids.map(id => superAdminAPI.deleteTenant(id)));
+      const deletedIds = ids.filter((id, index) => results[index].status === 'fulfilled');
+      const failed = ids.flatMap((id, index) => {
+        const result = results[index];
+        if (result.status === 'fulfilled') return [];
+        const organization = tenants.find(t => t.id === id);
+        const reason = result.reason;
+        return [`${organization?.name || id}: ${reason?.response?.data?.error || reason?.message || 'Could not delete the organization.'}`];
+      });
+
+      if (deletedIds.length) {
+        const deleted = new Set(deletedIds);
+        setTenants(prev => prev.filter(t => !deleted.has(t.id)));
+        setSelectedIds(new Set(ids.filter(id => !deleted.has(id))));
+        setPage(1);
+        if (selected && deleted.has(selected.id)) setSelected(null);
+      }
+      if (failed.length) window.alert(`Some organizations could not be deleted:\n${failed.join('\n')}`);
+    } finally {
+      setBulkDeleting(false);
     }
   };
 
@@ -185,22 +223,36 @@ const SuperAdminWorkspacesPage = () => {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <LinkStatCard label="Total Organizations" value={tenants.length} icon={Building2} tint="bg-indigo-50 text-indigo-500" />
-        <LinkStatCard label="Active Organizations" value={count('active')} icon={Users} tint="bg-emerald-50 text-emerald-500" onClick={() => { setStatusFilter('active'); setPage(1); }} />
-        <LinkStatCard label="Trial Organizations" value={count('trial')} icon={Clock} tint="bg-amber-50 text-amber-500" onClick={() => { setStatusFilter('trial'); setPage(1); }} />
-        <LinkStatCard label="Suspended Organizations" value={count('halted')} icon={ShieldOff} tint="bg-pink-50 text-pink-500" onClick={() => { setStatusFilter('halted'); setPage(1); }} />
+        <LinkStatCard label="Active Organizations" value={count('active')} icon={Users} tint="bg-emerald-50 text-emerald-500" onClick={() => { setStatusFilter('active'); setPage(1); setSelectedIds(new Set()); }} />
+        <LinkStatCard label="Trial Organizations" value={count('trial')} icon={Clock} tint="bg-amber-50 text-amber-500" onClick={() => { setStatusFilter('trial'); setPage(1); setSelectedIds(new Set()); }} />
+        <LinkStatCard label="Suspended Organizations" value={count('halted')} icon={ShieldOff} tint="bg-pink-50 text-pink-500" onClick={() => { setStatusFilter('halted'); setPage(1); setSelectedIds(new Set()); }} />
       </div>
 
       <div className="bg-white rounded-2xl border">
         <div className="flex flex-wrap items-center gap-3 p-4 border-b">
-          <SearchInput value={search} onChange={v => { setSearch(v); setPage(1); }} placeholder="Search by organization, owner or email..." className="flex-1 min-w-[220px]" />
-          <SelectFilter value={planFilter} onChange={v => { setPlanFilter(v); setPage(1); }} allLabel="All Plans" options={plans.map(p => p.name)} />
-          <SelectFilter value={statusFilter} onChange={v => { setStatusFilter(v); setPage(1); }} allLabel="All Status" options={['trial', 'active', 'cancelled', 'expired', 'halted']} />
+          <SearchInput value={search} onChange={v => { setSearch(v); setPage(1); setSelectedIds(new Set()); }} placeholder="Search by organization, owner or email..." className="flex-1 min-w-[220px]" />
+          <SelectFilter value={planFilter} onChange={v => { setPlanFilter(v); setPage(1); setSelectedIds(new Set()); }} allLabel="All Plans" options={plans.map(p => p.name)} />
+          <SelectFilter value={statusFilter} onChange={v => { setStatusFilter(v); setPage(1); setSelectedIds(new Set()); }} allLabel="All Status" options={['trial', 'active', 'cancelled', 'expired', 'halted']} />
+          {selectedIds.size > 0 && (
+            <div className="ml-auto flex items-center gap-3">
+              <span className="text-sm text-gray-500">{selectedIds.size} selected</span>
+              <button type="button" onClick={handleBulkDelete} disabled={bulkDeleting}
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-50">
+                <Trash2 size={15} /> Delete Selected
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-[11px] text-gray-400 uppercase border-b bg-slate-50/60">
+                <th className="px-3 py-3">
+                  <input type="checkbox" aria-label="Select all organizations on this page"
+                    checked={pageSelected} onChange={toggleSelectPage} disabled={loading || bulkDeleting}
+                    className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" />
+                </th>
                 <th className="text-left px-4 py-3 font-semibold">Organization</th>
                 <th className="text-left px-4 py-3 font-semibold">Owner</th>
                 <th className="text-left px-4 py-3 font-semibold">Email</th>
@@ -215,9 +267,14 @@ const SuperAdminWorkspacesPage = () => {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={10} className="text-center text-gray-400 py-10">Loading…</td></tr>
+                <tr><td colSpan={11} className="text-center text-gray-400 py-10">Loading…</td></tr>
               ) : pageItems.map((t, i) => (
                 <tr key={t.id} className="border-b last:border-0 hover:bg-gray-50 cursor-pointer" onClick={() => openDrawer(t)}>
+                  <td className="px-3 py-3" onClick={e => e.stopPropagation()}>
+                    <input type="checkbox" aria-label={`Select ${t.name}`} checked={selectedIds.has(t.id)}
+                      onChange={() => toggleSelect(t.id)} disabled={bulkDeleting}
+                      className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" />
+                  </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className="inline-flex items-center gap-2.5 font-medium text-gray-800"><OrgAvatar index={i} />{t.name}</span>
                   </td>
@@ -242,19 +299,18 @@ const SuperAdminWorkspacesPage = () => {
                       t.subscription_status === 'halted'
                         ? { label: 'Activate Organization', icon: CheckCircle2, onClick: () => setStatus(t, 'active') }
                         : { label: 'Suspend Organization', icon: Ban, danger: true, onClick: () => setStatus(t, 'halted') },
-                      { label: 'Delete', icon: Trash2, danger: true, onClick: () => handleDelete(t) },
                     ]} />
                   </td>
                 </tr>
               ))}
               {!loading && !pageItems.length && (
-                <tr><td colSpan={10}><EmptyState message="No organizations found." /></td></tr>
+                <tr><td colSpan={11}><EmptyState message="No organizations found." /></td></tr>
               )}
             </tbody>
           </table>
         </div>
 
-        {!loading && <Pagination page={page} totalPages={totalPages} onChange={setPage} totalItems={filtered.length} pageSize={PAGE_SIZE} />}
+        {!loading && <Pagination page={page} totalPages={totalPages} onChange={value => { setPage(value); setSelectedIds(new Set()); }} totalItems={filtered.length} pageSize={PAGE_SIZE} />}
       </div>
 
       {selected && (
