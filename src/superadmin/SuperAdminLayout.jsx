@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bot, LayoutDashboard, Users, Zap, CalendarCheck, Store, Settings, Bell, ChevronDown, Search, LogOut, Crown, Briefcase, FileText,
@@ -116,9 +116,14 @@ const SuperAdminLayout = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
-  const [openTickets, setOpenTickets] = useState(0);
+  const [supportNotifications, setSupportNotifications] = useState([]);
+  const [supportNotificationsOpen, setSupportNotificationsOpen] = useState(false);
+  const [supportNotificationsLoading, setSupportNotificationsLoading] = useState(false);
+  const [supportNotificationsError, setSupportNotificationsError] = useState('');
   const [apiError, setApiError] = useState('');
   const searchRef = useRef(null);
+  const supportNotificationsRef = useRef(null);
+  const openTickets = supportNotifications.filter(ticket => ticket.status === 'open').length;
 
   const currentItem = ALL_ITEMS.find(i => location.pathname === i.path || location.pathname.startsWith(`${i.path}/`));
 
@@ -130,12 +135,33 @@ const SuperAdminLayout = () => {
     return () => window.removeEventListener('superadmin-api-error', onError);
   }, []);
 
-  // The bell and the Support badge show the real number of open tickets.
+  const loadSupportNotifications = useCallback(async () => {
+    setSupportNotificationsLoading(true);
+    setSupportNotificationsError('');
+    try {
+      const { data } = await superAdminAPI.getSupportTickets({});
+      setSupportNotifications(data.tickets || []);
+      setSupportNotificationsError('');
+    } catch (error) {
+      console.error(error);
+      setSupportNotificationsError('Could not load support notifications.');
+    } finally {
+      setSupportNotificationsLoading(false);
+    }
+  }, []);
+
+  // The bell and Support badge show the real number of open tickets.
+  useEffect(() => { loadSupportNotifications(); }, [location.pathname, loadSupportNotifications]);
+
   useEffect(() => {
-    superAdminAPI.getSupportTickets({ status: 'open' })
-      .then(({ data }) => setOpenTickets((data.tickets || []).length))
-      .catch(() => setOpenTickets(0));
-  }, [location.pathname]);
+    const closeOnOutsideClick = (event) => {
+      if (supportNotificationsRef.current && !supportNotificationsRef.current.contains(event.target)) {
+        setSupportNotificationsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', closeOnOutsideClick);
+    return () => document.removeEventListener('mousedown', closeOnOutsideClick);
+  }, []);
 
   // Ctrl/Cmd + K jumps to the page search from anywhere.
   useEffect(() => {
@@ -214,12 +240,62 @@ const SuperAdminLayout = () => {
             )}
           </div>
 
-          <button onClick={() => navigate('/super-admin/support')} className="relative p-2 rounded-xl text-slate-500 hover:bg-white hover:text-slate-800" title={openTickets ? `${openTickets} open support ticket${openTickets === 1 ? '' : 's'}` : 'No open support tickets'}>
-            <Bell size={19} />
-            {openTickets > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-semibold flex items-center justify-center">{openTickets > 99 ? '99+' : openTickets}</span>
+          <div className="relative" ref={supportNotificationsRef}>
+            <button
+              onClick={() => {
+                const nextOpen = !supportNotificationsOpen;
+                setSupportNotificationsOpen(nextOpen);
+                if (nextOpen) loadSupportNotifications();
+              }}
+              aria-label={`Support notifications, ${openTickets} open`}
+              aria-expanded={supportNotificationsOpen}
+              className="relative p-2 rounded-xl text-slate-500 hover:bg-white hover:text-slate-800"
+              title={openTickets ? `${openTickets} open support ticket${openTickets === 1 ? '' : 's'}` : 'No open support tickets'}
+            >
+              <Bell size={19} />
+              {openTickets > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-semibold flex items-center justify-center">{openTickets > 99 ? '99+' : openTickets}</span>
+              )}
+            </button>
+            {supportNotificationsOpen && (
+              <div className="absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-xl border shadow-xl z-40 overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-3 border-b">
+                  <h3 className="font-semibold text-sm text-gray-900">Notifications</h3>
+                  <span className="text-xs text-gray-500">{supportNotifications.length} tickets</span>
+                </div>
+                <div className="max-h-80 overflow-y-auto">
+                  {supportNotificationsError ? (
+                    <p role="alert" className="p-4 text-sm text-red-600">{supportNotificationsError}</p>
+                  ) : supportNotificationsLoading ? (
+                    <p className="p-6 text-center text-sm text-gray-400">Loading…</p>
+                  ) : supportNotifications.length === 0 ? (
+                    <p className="p-6 text-center text-sm text-gray-400">No support notifications.</p>
+                  ) : supportNotifications.slice(0, 8).map(ticket => (
+                    <button
+                      key={ticket.id}
+                      onClick={() => {
+                        setSupportNotificationsOpen(false);
+                        navigate('/super-admin/support', { state: { openTicketId: ticket.id } });
+                      }}
+                      className="w-full text-left px-4 py-3 border-b last:border-0 hover:bg-slate-50"
+                    >
+                      <p className="text-sm font-medium text-gray-800 truncate">{ticket.subject || ticket.name || 'Support request'}</p>
+                      <p className="text-xs text-gray-500 mt-1 truncate">
+                        {[ticket.status?.replace(/_/g, ' '), ticket.tenant_name, ticket.name].filter(Boolean).join(' · ')}
+                      </p>
+                      {ticket.message && <p className="text-xs text-gray-400 mt-1 truncate">{ticket.message}</p>}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  onClick={() => { setSupportNotificationsOpen(false); navigate('/super-admin/support'); }}
+                  className="w-full px-4 py-2.5 text-sm font-medium text-indigo-600 hover:bg-indigo-50"
+                >
+                  View support tickets
+                </button>
+              </div>
             )}
-          </button>
+          </div>
 
           <div className="relative">
             <button onClick={() => setMenuOpen(o => !o)} className="flex items-center gap-2 p-1 pr-2 rounded-xl hover:bg-white">
