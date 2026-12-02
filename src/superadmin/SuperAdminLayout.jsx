@@ -132,9 +132,12 @@ const SuperAdminLayout = () => {
 
   // The bell and the Support badge show the real number of open tickets.
   useEffect(() => {
-    superAdminAPI.getSupportTickets({ status: 'open' })
+    const refreshOpenTickets = () => superAdminAPI.getSupportTickets({ status: 'open' })
       .then(({ data }) => setOpenTickets((data.tickets || []).length))
       .catch(() => setOpenTickets(0));
+    refreshOpenTickets();
+    window.addEventListener('superadmin-support-tickets-updated', refreshOpenTickets);
+    return () => window.removeEventListener('superadmin-support-tickets-updated', refreshOpenTickets);
   }, [location.pathname]);
 
   // Ctrl/Cmd + K jumps to the page search from anywhere.

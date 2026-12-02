@@ -21,6 +21,7 @@ const fmtDateTime = (d) => (d ? new Date(d).toLocaleString('en-IN', { day: '2-di
 // Tickets come from different forms; every field beyond name/email/message may be absent.
 const ticketOrg = (t) => t.tenant_name || t.workspace || t.organization || '';
 const ticketPriority = (t) => (t.priority || '').toLowerCase();
+const normalizeStatus = (status) => (status || '').toLowerCase().replace(/[\s-]+/g, '_');
 
 const PriorityBadge = ({ priority }) => {
   const style = PRIORITY_STYLES[priority];
@@ -58,16 +59,43 @@ const SuperAdminSupportPage = () => {
 
   // Counts for the summary tiles come from the unfiltered ticket list.
   const loadCounts = () => superAdminAPI.getSupportTickets({})
-    .then(({ data }) => setCounts((data.tickets || []).reduce((acc, t) => ({ ...acc, [t.status]: (acc[t.status] || 0) + 1 }), {})))
+    .then(({ data }) => setCounts((data.tickets || []).reduce((acc, t) => {
+      const status = normalizeStatus(t.status);
+      if (status) acc[status] = (acc[status] || 0) + 1;
+      return acc;
+    }, {})))
     .catch(console.error);
   useEffect(() => { loadCounts(); }, []);
 
   const changeStatus = async (id, status) => {
     try {
       await superAdminAPI.updateSupportTicket(id, { status });
-      setTickets(prev => prev.map(t => t.id === id ? { ...t, status } : t));
+      const ticket = tickets.find(t => t.id === id);
+      if (ticket) {
+        const previousStatus = normalizeStatus(ticket.status);
+        const nextStatus = normalizeStatus(status);
+        if (previousStatus !== nextStatus) {
+          setCounts(prev => ({
+            ...prev,
+            [previousStatus]: Math.max(0, (prev[previousStatus] || 0) - 1),
+            [nextStatus]: (prev[nextStatus] || 0) + 1,
+          }));
+        }
+      }
+      setTickets(prev => prev
+        .map(t => t.id === id ? { ...t, status } : t)
+        .filter(t => statusFilter === 'All Status' || normalizeStatus(t.status) === normalizeStatus(statusFilter)));
+      window.dispatchEvent(new Event('superadmin-support-tickets-updated'));
       loadCounts();
     } catch (e) { console.error(e); setError('Could not update the ticket status.'); }
+  };
+
+  const toggleTicket = (ticket) => {
+    const opening = expandedId !== ticket.id;
+    setExpandedId(opening ? ticket.id : null);
+    if (opening && normalizeStatus(ticket.status) === 'open') {
+      changeStatus(ticket.id, 'in_progress');
+    }
   };
 
   const visible = useMemo(
@@ -112,7 +140,7 @@ const SuperAdminSupportPage = () => {
               const org = ticketOrg(t);
               return (
                 <div key={t.id} className="p-4">
-                  <button onClick={() => setExpandedId(id => (id === t.id ? null : t.id))} className="w-full text-left flex items-start gap-3">
+                  <button onClick={() => toggleTicket(t)} className="w-full text-left flex items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-sm text-gray-900 break-words">{t.subject || t.name}</span>
