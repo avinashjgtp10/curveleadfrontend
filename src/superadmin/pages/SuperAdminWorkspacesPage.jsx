@@ -13,6 +13,7 @@ import LinkStatCard from '../components/ui/LinkStatCard';
 import StatusBadge from '../components/StatusBadge';
 import EmptyState from '../../components/ui/EmptyState';
 import { useConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { useToast } from '../../components/ui/Toast';
 import { superAdminAPI } from '../../services/api';
 
 const PAGE_SIZE = 10;
@@ -46,6 +47,7 @@ const DetailRow = ({ label, children }) => (
 const SuperAdminWorkspacesPage = () => {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
+  const toast = useToast();
   const [tenants, setTenants] = useState([]);
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -60,6 +62,8 @@ const SuperAdminWorkspacesPage = () => {
   const [formErrors, setFormErrors] = useState({});
   const [createError, setCreateError] = useState('');
   const [creating, setCreating] = useState(false);
+  const [checked, setChecked] = useState(() => new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [selected, setSelected] = useState(null);
   const [tab, setTab] = useState('Details');
   const [drawerData, setDrawerData] = useState({ users: [], leads: [], campaigns: [], campaignTotal: 0, loading: false });
@@ -150,20 +154,38 @@ const SuperAdminWorkspacesPage = () => {
     } finally { setCreating(false); }
   };
 
-  const handleDelete = async (t) => {
+  const allOnPageChecked = pageItems.length > 0 && pageItems.every(t => checked.has(t.id));
+  const toggleOne = (id) => setChecked(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const togglePage = () => setChecked(prev => {
+    const n = new Set(prev);
+    pageItems.forEach(t => (allOnPageChecked ? n.delete(t.id) : n.add(t.id)));
+    return n;
+  });
+
+  const handleBulkDelete = async () => {
+    const targets = tenants.filter(t => checked.has(t.id));
+    if (!targets.length) return;
     const ok = await confirm({
-      title: 'Delete organization?',
-      message: `"${t.name}" and all of its users, leads and data will be permanently deleted. This cannot be undone.`,
+      title: `Delete ${targets.length} organization${targets.length > 1 ? 's' : ''}?`,
+      message: `${targets.map(t => `"${t.name}"`).join(', ')} and all of their users, leads and data will be permanently deleted. This cannot be undone.`,
       confirmText: 'Delete',
     });
     if (!ok) return;
-    try {
-      await superAdminAPI.deleteTenant(t.id);
-      if (selected?.id === t.id) setSelected(null);
-      load();
-    } catch (err) {
-      window.alert(err.response?.data?.error || 'Could not delete the organization.');
+    setBulkDeleting(true);
+    const results = await Promise.allSettled(targets.map(t => superAdminAPI.deleteTenant(t.id)));
+    const failed = targets.filter((_, i) => results[i].status === 'rejected');
+    setChecked(new Set(failed.map(t => t.id)));
+    if (selected && !failed.some(t => t.id === selected.id) && targets.some(t => t.id === selected.id)) setSelected(null);
+    setBulkDeleting(false);
+    if (failed.length) {
+      failed.forEach(t => {
+        const r = results[targets.indexOf(t)].reason;
+        toast.error(`${t.name}: ${r?.response?.data?.error || 'Could not delete the organization.'}`);
+      });
+    } else {
+      toast.success(`${targets.length} organization${targets.length > 1 ? 's' : ''} deleted.`);
     }
+    load();
   };
 
   const detailPath = (t) => `/super-admin/workspaces/${t.id}`;
@@ -197,10 +219,27 @@ const SuperAdminWorkspacesPage = () => {
           <SelectFilter value={statusFilter} onChange={v => { setStatusFilter(v); setPage(1); }} allLabel="All Status" options={['trial', 'active', 'cancelled', 'expired', 'halted']} />
         </div>
 
+        {checked.size > 0 && (
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b bg-indigo-50/60 text-sm">
+            <span className="font-medium text-indigo-700">{checked.size} selected</span>
+            <div className="flex items-center gap-2">
+              <button onClick={() => setChecked(new Set())} className="px-3 py-1.5 rounded-lg border text-gray-600 bg-white hover:bg-gray-50">Clear</button>
+              <button onClick={handleBulkDelete} disabled={bulkDeleting}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700 disabled:opacity-50">
+                <Trash2 size={14} /> {bulkDeleting ? 'Deleting…' : 'Delete selected'}
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-[11px] text-gray-400 uppercase border-b bg-slate-50/60">
+                <th className="px-4 py-3 w-10">
+                  <input type="checkbox" aria-label="Select all organizations on this page" checked={allOnPageChecked} onChange={togglePage}
+                    className="w-4 h-4 rounded border-gray-300 accent-indigo-600 cursor-pointer" />
+                </th>
                 <th className="text-left px-4 py-3 font-semibold">Organization</th>
                 <th className="text-left px-4 py-3 font-semibold">Owner</th>
                 <th className="text-left px-4 py-3 font-semibold">Email</th>
@@ -215,9 +254,13 @@ const SuperAdminWorkspacesPage = () => {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={10} className="text-center text-gray-400 py-10">Loading…</td></tr>
+                <tr><td colSpan={11} className="text-center text-gray-400 py-10">Loading…</td></tr>
               ) : pageItems.map((t, i) => (
-                <tr key={t.id} className="border-b last:border-0 hover:bg-gray-50 cursor-pointer" onClick={() => openDrawer(t)}>
+                <tr key={t.id} className={`border-b last:border-0 hover:bg-gray-50 cursor-pointer ${checked.has(t.id) ? 'bg-indigo-50/40' : ''}`} onClick={() => openDrawer(t)}>
+                  <td className="px-4 py-3 w-10" onClick={e => e.stopPropagation()}>
+                    <input type="checkbox" aria-label={`Select ${t.name}`} checked={checked.has(t.id)} onChange={() => toggleOne(t.id)}
+                      className="w-4 h-4 rounded border-gray-300 accent-indigo-600 cursor-pointer" />
+                  </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className="inline-flex items-center gap-2.5 font-medium text-gray-800"><OrgAvatar index={i} />{t.name}</span>
                   </td>
@@ -242,13 +285,12 @@ const SuperAdminWorkspacesPage = () => {
                       t.subscription_status === 'halted'
                         ? { label: 'Activate Organization', icon: CheckCircle2, onClick: () => setStatus(t, 'active') }
                         : { label: 'Suspend Organization', icon: Ban, danger: true, onClick: () => setStatus(t, 'halted') },
-                      { label: 'Delete', icon: Trash2, danger: true, onClick: () => handleDelete(t) },
                     ]} />
                   </td>
                 </tr>
               ))}
               {!loading && !pageItems.length && (
-                <tr><td colSpan={10}><EmptyState message="No organizations found." /></td></tr>
+                <tr><td colSpan={11}><EmptyState message="No organizations found." /></td></tr>
               )}
             </tbody>
           </table>
