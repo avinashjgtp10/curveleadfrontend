@@ -10,6 +10,7 @@ import { ToastProvider } from './components/ui/Toast';
 import LandingPage from './pages/LandingPage';
 import NotFoundPage from './pages/NotFoundPage';
 import AppShellSkeleton from './components/layout/AppShellSkeleton';
+import PageLoader from './components/ui/PageLoader';
 import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -84,13 +85,15 @@ const SuperAdminProtectedRoute = ({ children }) => {
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
   if (loading) return <AppShellSkeleton />;
-  return user ? children : <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" replace />;
+  // Super Admin has no workspace, so the customer app can only show errors; use the console.
+  return user.role === 'super_admin' ? <Navigate to="/super-admin/dashboard" replace /> : children;
 };
 
 const GuestRoute = ({ children }) => {
   const { user, loading } = useAuth();
   if (loading) return null;
-  return user ? <Navigate to="/dashboard" replace /> : children;
+  return user ? <Navigate to={user.role === 'super_admin' ? '/super-admin/dashboard' : '/dashboard'} replace /> : children;
 };
 
 function RouteTitle() { const { pathname } = useLocation(); useEffect(() => { document.title = documentTitle(pathname); }, [pathname]); return null; }
