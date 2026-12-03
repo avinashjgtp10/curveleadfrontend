@@ -283,6 +283,21 @@ export const followupAPI = {
 };
 
 // ============================================
+// Staff attendance
+// ============================================
+export const attendanceAPI = {
+  // params: { from, to, staff_id, page, limit } -> { records, total }
+  list: (params) => api.get('/attendance', { params }),
+  checkIn: () => api.post('/attendance/check-in'),
+  checkOut: () => api.post('/attendance/check-out'),
+  export: (params) => api.get('/attendance/export', { params, responseType: 'blob' }),
+  // -> { settings: [{ staff_id, day }] }  (day: 'Monday'..'Sunday' or null)
+  getWeeklyOff: () => api.get('/attendance/weekly-off'),
+  // data: { day, staff_id? }  (no staff_id = all staff)
+  setWeeklyOff: (data) => api.put('/attendance/weekly-off', data),
+};
+
+// ============================================
 // Staff
 // ============================================
 export const staffAPI = {
