@@ -98,6 +98,8 @@ export const leadAPI = {
   getAll: (params, options) => cachedGet('/leads', params, options),
   getOne: (id) => api.get(`/leads/${id}`),
   // Does a lead with this (E.164) mobile number already exist in the workspace? Read-only.
+  // Which timezone a lead with these details would get (read-only; used live by the lead forms).
+  timezonePreview: (params) => api.get('/leads/timezone-preview', { params }),
   checkDuplicate: (phone) => api.get('/leads/check-duplicate', { params: { phone } }),
   create: async (data) => api.post('/leads', { ...data, phone: normalizePhone(data.phone) }),
   update: async (id, data) => api.put(`/leads/${id}`, data.phone === undefined ? data : { ...data, phone: normalizePhone(data.phone) }),

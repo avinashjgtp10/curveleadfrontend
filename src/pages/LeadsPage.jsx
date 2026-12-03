@@ -9,6 +9,8 @@ import { sourceLabel } from '../utils/leadData.js';
 import { parsePhoneNumberFromString, getCountryCallingCode } from 'libphonenumber-js';
 import { workspaceCountry } from '../utils/locale';
 import { formatDateTime, toDateTimeInput, parseTimestamp } from '../utils/dateTime.js';
+import { formatLeadTime, leadZone, countryName } from '../utils/leadTime.js';
+import LeadPlaceFields from '../components/lead/LeadPlaceFields.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -110,6 +112,7 @@ const LEADS_COLUMNS = [
   { key: 'lead_id', label: 'Lead ID', defaultOn: false },
   { key: 'date', label: 'Created', defaultOn: true },
   { key: 'phone', label: 'Phone (own column)', defaultOn: false },
+  { key: 'country', label: 'Country', defaultOn: true },
   { key: 'source', label: 'Source', defaultOn: true },
   { key: 'score', label: 'Score', defaultOn: false },
   { key: 'stage', label: 'Stage', defaultOn: true },
@@ -145,14 +148,16 @@ const SLA_STATUS_LABELS = {
   responded_5min: 'Responded ≤5 min',
 };
 // One line: "Today 3:30 pm · 3h late", "Tomorrow 10:00 am", "8 Oct, 4:00 pm".
-const dueLabel = (iso) => {
+// Shown in the LEAD's own time and calendar day (the follow-up carries lead_timezone), with the zone named: "Tomorrow 10:00 am IST".
+const dueLabel = (iso, lead) => {
   if (!iso) return '—';
+  const zone = leadZone(lead);
   const due = new Date(iso), now = new Date();
-  const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const day = (d) => Date.parse(`${toDateTimeInput(d, zone.timezone).slice(0, 10)}T00:00:00Z`);
   const diffDays = Math.round((day(due) - day(now)) / 86400000);
-  const time = formatDateTime(iso, undefined, { dateStyle: undefined, timeStyle: undefined, hour: 'numeric', minute: '2-digit' });
+  const time = formatLeadTime(iso, lead, { dateStyle: undefined, timeStyle: undefined, hour: 'numeric', minute: '2-digit' });
   const when = diffDays === 0 ? `Today ${time}` : diffDays === 1 ? `Tomorrow ${time}` : diffDays === -1 ? `Yesterday ${time}`
-    : formatDateTime(iso, undefined, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    : formatLeadTime(iso, lead, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   const lateMs = now - due;
   if (lateMs <= 0) return when;
   const mins = Math.round(lateMs / 60000);
@@ -301,7 +306,7 @@ const LeadsPage = () => {
   const [pageSize, setPageSize] = useState(100);
   const PAGE_SIZE_OPTIONS = [100, 200, 300, 400, 500];
   const getDefaultDate = () => { const d = new Date(); d.setSeconds(0, 0); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
-  const [newLead, setNewLead] = useState({ name: '', phone: '', email: '', location: '', business_name: '', address: '', product: '', source: 'manual', campaign_id: '', notes: '', lead_date: getDefaultDate(), whatsapp_opt_in: false });
+  const [newLead, setNewLead] = useState({ name: '', phone: '', email: '', location: '', country: '', state: '', timezone: '', business_name: '', address: '', product: '', source: 'manual', campaign_id: '', notes: '', lead_date: getDefaultDate(), whatsapp_opt_in: false });
   const [newLeadErrors, setNewLeadErrors] = useState({});
   const [addingLead, setAddingLead] = useState(false);
   const newLeadNameRef = useRef(null);
@@ -697,7 +702,7 @@ const LeadsPage = () => {
     try {
       await leadAPI.create(lead);
       setShowAddModal(false);
-      setNewLead({ name: '', phone: '', email: '', location: '', business_name: '', address: '', product: '', source: 'manual', campaign_id: '', notes: '', lead_date: getDefaultDate(), whatsapp_opt_in: false });
+      setNewLead({ name: '', phone: '', email: '', location: '', country: '', state: '', timezone: '', business_name: '', address: '', product: '', source: 'manual', campaign_id: '', notes: '', lead_date: getDefaultDate(), whatsapp_opt_in: false });
       setNewLeadErrors({});
       loadData();
     } catch (e) {
@@ -1363,6 +1368,7 @@ const LeadsPage = () => {
                       <SortTh sortKey="name" label="Name" sortState={sortState} onSort={handleSort} sticky />
                       {visibleColumns.date && <SortTh sortKey="date" label="Created" sortState={sortState} onSort={handleSort} />}
                       {visibleColumns.phone && <SortTh sortKey="phone" label="Phone" sortState={sortState} onSort={handleSort} />}
+ {visibleColumns.country && <th className="px-3 py-3 text-left font-medium whitespace-nowrap">Country</th>}
                       {visibleColumns.source && <SortTh sortKey="source" label="Source" sortState={sortState} onSort={handleSort} />}
                       {visibleColumns.score && <SortTh sortKey="score" label="Score" sortState={sortState} onSort={handleSort} />}
                       {visibleColumns.stage && <SortTh sortKey="stage" label="Stage" sortState={sortState} onSort={handleSort} />}
@@ -1395,13 +1401,19 @@ const LeadsPage = () => {
                         <td className="px-3 py-3 text-xs text-gray-500 whitespace-nowrap">
                           {l.created_at ? (
                             <>
-                              <span className="block">{formatDateTime(l.created_at, undefined, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', year: '2-digit' })}</span>
-                              <span className="block text-xs text-gray-600">{formatDateTime(l.created_at, undefined, { dateStyle: undefined, timeStyle: undefined, hour: 'numeric', minute: '2-digit' })}</span>
+                              <span className="block">{formatLeadTime(l.created_at, l, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', year: '2-digit' }, { zone: false })}</span>
+                              <span className="block text-xs text-gray-600">{formatLeadTime(l.created_at, l, { dateStyle: undefined, timeStyle: undefined, hour: 'numeric', minute: '2-digit' })}</span>
                             </>
                           ) : '—'}
                         </td>
                         )}
                         {visibleColumns.phone && <td className="px-3 py-3 text-gray-700"><SearchHighlight value={l.phone} search={displayedSearch} phone /></td>}
+                        {visibleColumns.country && (() => {
+                          const z = leadZone(l);
+                          const iso = l.country || z.country;
+                          return <td className="px-3 py-3 text-gray-700 whitespace-nowrap">{iso ? countryName(iso) : <span className="text-gray-400">—</span>}
+                            {iso && !z.fallback && <span className="block text-[11px] text-gray-400" title={z.timezone}>{z.abbreviation}</span>}</td>;
+                        })()}
                         {visibleColumns.source && <td className="px-3 py-3 text-gray-600 capitalize">{sourceLabel(l.source)}</td>}
                         {visibleColumns.score && (
                         <td className="px-3 py-3">
@@ -1619,7 +1631,7 @@ const LeadsPage = () => {
                             </span>
                           </td>
                           <td className="px-3 py-3 whitespace-nowrap" title={healthStyle.label}>
-                            <span className={`text-xs font-semibold ${health === 'good' ? 'text-gray-700' : 'text-red-600'}`}>{dueLabel(f.next_followup_at)}</span>
+                            <span className={`text-xs font-semibold ${health === 'good' ? 'text-gray-700' : 'text-red-600'}`}>{dueLabel(f.next_followup_at, f)}</span>
                           </td>
                           <td className="px-3 py-3 text-gray-500 text-xs max-w-[200px] truncate">{f.notes || '—'}</td>
                           <td className="px-3 py-3 text-right">
@@ -1733,6 +1745,7 @@ const LeadsPage = () => {
                 <input type="text" placeholder="City" value={newLead.location} onChange={e => setNewLead({ ...newLead, location: e.target.value })}
                   className="w-full px-3 py-2.5 border rounded-lg text-sm" />
               </div>
+              <LeadPlaceFields value={newLead} onChange={patch => setNewLead(n => ({ ...n, ...patch }))} />
               <div>
                 <label className="block text-xs text-gray-500 mb-1">Address</label>
                 <textarea placeholder="Address" value={newLead.address} onChange={e => setNewLead({ ...newLead, address: e.target.value })}

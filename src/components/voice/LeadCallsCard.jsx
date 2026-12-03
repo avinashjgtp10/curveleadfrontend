@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PhoneCall } from 'lucide-react';
 import { voiceAPI } from '../../services/api';
-import { formatDateTime } from '../../utils/dateTime.js';
+import { formatLeadTime } from '../../utils/leadTime.js';
 import { callResult, durationText, outcomeLabel } from '../../utils/voiceCall';
 import useVoiceStatus from '../../hooks/useVoiceStatus';
 import useStaffNames from '../../hooks/useStaffNames';
@@ -10,7 +10,7 @@ const TONE_CLS = { ok: 'bg-green-50 text-green-700', bad: 'bg-red-50 text-red-70
 
 // Last 5 calls to this lead: when, how long, what happened, who called, and their notes (when the API returns them).
 // Hidden when calling isn't enabled for the workspace.
-export default function LeadCallsCard({ leadId, refreshKey }) {
+export default function LeadCallsCard({ leadId, refreshKey, lead }) {
   const enabled = useVoiceStatus();
   const names = useStaffNames();
   const [state, setState] = useState({ loading: true, error: false, calls: [] });
@@ -44,7 +44,7 @@ export default function LeadCallsCard({ leadId, refreshKey }) {
             return (
               <li key={c.id} className="py-2 text-sm">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-gray-500">{c.started_at ? formatDateTime(c.started_at, undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</span>
+                  <span className="text-xs text-gray-500">{c.started_at ? formatLeadTime(c.started_at, lead || c, { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</span>
                   <span className="text-xs text-gray-500 tabular-nums">{durationText(c)}</span>
                 </div>
                 <div className="flex items-center flex-wrap gap-x-2 gap-y-1 mt-0.5">
