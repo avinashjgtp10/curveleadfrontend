@@ -2,7 +2,7 @@ import { stageBadgeClass } from '../utils/stageStyles';
 import PageLoader from '../components/ui/PageLoader';
 import {IMPORT_FIELDS,presetMapping} from '../utils/importPresets';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { DEFAULT_HIDDEN_STAGES, normalizeHiddenStages, effectiveHiddenStages, createLatestRequest } from '../utils/leadSearch';
+import { DEFAULT_HIDDEN_STAGES, normalizeHiddenStages, effectiveHiddenStages, createLatestRequest, effectiveSearch, MIN_SEARCH_LENGTH } from '../utils/leadSearch';
 import { isRequestCancelled } from '../services/queryCache';
 import SearchHighlight from '../components/ui/SearchHighlight';
 import { sourceLabel } from '../utils/leadData.js';
@@ -259,6 +259,8 @@ const LeadsPage = () => {
   const rawSearch = view === 'followups' ? fuFilters.search : filters.search;
   const debouncedSearch = useDebouncedValue(rawSearch);
   const searchPending = rawSearch !== debouncedSearch;
+  const activeSearch = effectiveSearch(debouncedSearch); // under 3 characters the list is not filtered
+  const searchTooShort = !!String(rawSearch || '').trim() && String(rawSearch).trim().length < MIN_SEARCH_LENGTH;
 
   const [editingStageId, setEditingStageId] = useState(null);
   const [editingAssignId, setEditingAssignId] = useState(null);
@@ -522,7 +524,7 @@ const LeadsPage = () => {
   const activeDates = view === 'followups' ? fuFilters : filters;
   const dateRangeInvalid = !!(activeDates.date_from && activeDates.date_to && activeDates.date_from > activeDates.date_to);
 
-  const requestKey = JSON.stringify([preferenceKey, view, { ...filters, search: debouncedSearch }, { ...fuFilters, search: debouncedSearch }, page, pageSize, sortState, appliedHiddenStages]);
+  const requestKey = JSON.stringify([preferenceKey, view, { ...filters, search: activeSearch }, { ...fuFilters, search: activeSearch }, page, pageSize, sortState, appliedHiddenStages]);
   useEffect(() => {
     if (preferencesReady && !searchPending) fetchLeads();
     return () => requestManager.current.cancel();
@@ -535,14 +537,14 @@ const LeadsPage = () => {
     setSelectedIds(new Set()); setLoading(true); setLoadError('');
     try {
       if (view === 'followups') {
-        const currentFilters = { ...fuFilters, search: debouncedSearch };
+        const currentFilters = { ...fuFilters, search: activeSearch };
         const res = await leadAPI.getFollowupsToday(compactParams(getFollowupApiFilters(currentFilters)), { signal: request.signal });
         if (!request.isCurrent()) return;
         setFollowups(filterFollowupsForScope(res.data.followups || [], currentFilters));
         setSearchMode('none');
       } else {
         const limit = view === 'pipeline' ? 500 : pageSize;
-        const params = compactParams({ ...filters, search: debouncedSearch, ...sortState, page, limit, hide_stages: appliedHiddenStages.join(',') });
+        const params = compactParams({ ...filters, search: activeSearch, ...sortState, page, limit, hide_stages: appliedHiddenStages.join(',') });
         const res = await leadAPI.getAll(params, { signal: request.signal });
         if (!request.isCurrent()) return;
         setLeads(res.data.leads || []);
@@ -551,7 +553,7 @@ const LeadsPage = () => {
         setPagination({ total: res.data.pagination?.total || 0, pages });
         if (page > pages) setPage(pages); // e.g. the last lead on the last page was deleted
       }
-      setDisplayedSearch(debouncedSearch);
+      setDisplayedSearch(activeSearch);
     } catch (error) {
       if (request.isCurrent() && !isRequestCancelled(error)) setLoadError(error.response?.data?.error || 'Could not load leads. Please retry.');
     } finally { if (request.isCurrent()) setLoading(false); }
@@ -758,7 +760,7 @@ const LeadsPage = () => {
   const handleExport = async () => {
     try {
       const params = Object.fromEntries(
-        Object.entries({...filters,search:debouncedSearch,hide_stages:appliedHiddenStages.join(',')}).filter(([, v]) => v)
+        Object.entries({...filters,search:activeSearch,hide_stages:appliedHiddenStages.join(',')}).filter(([, v]) => v)
       );
       const response = await leadAPI.export(params);
       const blob = response.data instanceof Blob
@@ -1033,7 +1035,7 @@ const LeadsPage = () => {
             <div className="flex flex-wrap items-center gap-3 px-4 py-3">
               <div className="relative w-full sm:flex-1 sm:max-w-sm">
                 <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-600" />
-                <input type="text" placeholder="Name, phone or lead ID"
+                <input type="text" placeholder="Name, phone or lead ID (min. 3 characters)"
                   value={filters.search} onChange={e => handleFilterChange(f => ({ ...f, search: e.target.value }))}
                   className={`${inputClass} pl-9`} />
               </div>
@@ -1260,7 +1262,8 @@ const LeadsPage = () => {
         {dateRangeInvalid && <p role="alert" className="px-4 py-2 text-sm text-red-600">"From" date must be on or before "To" date.</p>}
         {loadError && <div role="alert" className="mx-4 my-3 text-sm text-red-700">{loadError} <button onClick={fetchLeads} className="underline">Retry loading leads</button></div>}
         {searchMode === 'fuzzy' && !searchPending && <p role="status" className="px-4 py-2 text-sm text-gray-500">No direct matches. Showing similar names.</p>}
-        {searchPending && <p role="status" className="px-4 py-2 text-sm text-gray-500">Waiting for search…</p>}
+        {searchTooShort && <p role="status" className="px-4 py-2 text-sm text-gray-500">Type at least {MIN_SEARCH_LENGTH} characters to search.</p>}
+        {searchPending && !searchTooShort && <p role="status" className="px-4 py-2 text-sm text-gray-500">Waiting for search…</p>}
 
         {view === 'list' ? (
           <div className="overflow-hidden px-5 pb-5 relative">
@@ -1273,7 +1276,7 @@ const LeadsPage = () => {
               <PageLoader message="Loading leads"/>
             ) : leads.length === 0 ? (
               <div className="border-t border-gray-200 p-12 text-center text-gray-600">
-                <p>No leads found. Try adjusting your filters or add your first lead.</p><button onClick={clearFilters} className="btn-primary mt-3">Clear filters</button>
+                <p>{activeSearch ? `No leads match “${activeSearch.trim()}”. Check the spelling or try fewer letters.` : 'No leads found. Try adjusting your filters or add your first lead.'}</p><button onClick={clearFilters} className="btn-primary mt-3">Clear filters</button>
               </div>
             ) : (
               <div className="overflow-x-auto">
