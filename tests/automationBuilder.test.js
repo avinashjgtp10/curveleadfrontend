@@ -32,6 +32,7 @@ function component(file, apis) {
   if(name.includes('/PresetSetup'))return{__esModule:true,default:component('pages/LeadAutomation/PresetSetup.jsx',apis)};
   if(name.includes('utils/automationInsights'))return pureUtil('utils/automationInsights.js');
   if(name.includes('utils/failureReason'))return pureUtil('utils/failureReason.js');
+  if(name.includes('utils/leadTime'))return pureUtil('utils/leadTime.js');
   if(name==='react-router-dom')return{Link:({to,children})=>React.createElement('a',{href:to},children)};
   if(name.includes('/SequenceResults'))return{__esModule:true,default:component('pages/LeadAutomation/SequenceResults.jsx',apis)};
   if(name.includes('/AutomationTimeline'))return{__esModule:true,default:component('components/lead/AutomationTimeline.jsx',apis)};
