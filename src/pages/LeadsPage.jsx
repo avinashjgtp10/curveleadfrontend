@@ -528,11 +528,13 @@ const LeadsPage = () => {
     return () => requestManager.current.cancel();
   }, [requestKey, preferencesReady, searchPending]);
 
-  const fetchLeads = async () => {
+  // `silent` is the background refresh: no spinner, selection kept, and failures stay quiet.
+  const fetchLeads = async (silent = false) => {
+    silent = silent === true;
     if (!preferencesReady || searchPending) return;
     if (dateRangeInvalid) { setLoading(false); return; }
     const request = requestManager.current.begin();
-    setSelectedIds(new Set()); setLoading(true); setLoadError('');
+    if (!silent) { setSelectedIds(new Set()); setLoading(true); setLoadError(''); }
     try {
       if (view === 'followups') {
         const currentFilters = { ...fuFilters, search: debouncedSearch };
@@ -545,7 +547,13 @@ const LeadsPage = () => {
         const params = compactParams({ ...filters, search: debouncedSearch, ...sortState, page, limit, hide_stages: appliedHiddenStages.join(',') });
         const res = await leadAPI.getAll(params, { signal: request.signal });
         if (!request.isCurrent()) return;
-        setLeads(res.data.leads || []);
+        const incoming = res.data.leads || [];
+        if (silent && page === 1) {
+          const known = new Set(leadsRef.current.map(l => l.id));
+          const added = incoming.filter(l => !known.has(l.id)).length;
+          if (added && known.size) toast.info(`${added} new lead${added > 1 ? 's' : ''} added`);
+        }
+        setLeads(incoming);
         setSearchMode(res.data.search_mode || 'none');
         const pages = res.data.pagination?.pages || 1;
         setPagination({ total: res.data.pagination?.total || 0, pages });
@@ -553,11 +561,28 @@ const LeadsPage = () => {
       }
       setDisplayedSearch(debouncedSearch);
     } catch (error) {
-      if (request.isCurrent() && !isRequestCancelled(error)) setLoadError(error.response?.data?.error || 'Could not load leads. Please retry.');
+      if (!silent && request.isCurrent() && !isRequestCancelled(error)) setLoadError(error.response?.data?.error || 'Could not load leads. Please retry.');
     } finally { if (request.isCurrent()) setLoading(false); }
   };
 
-  const loadData = fetchLeads;
+  const loadData = () => fetchLeads();
+
+  // New leads (e.g. from the SalonOx Book Demo form) appear on their own: refresh every 15 seconds and when the
+  // tab is shown again. It pauses while someone is selecting, editing or has a lead or form open, so the list
+  // never changes under their hands.
+  const leadsRef = useRef([]); leadsRef.current = leads;
+  const autoRefreshRef = useRef(null);
+  autoRefreshRef.current = () => {
+    if (document.visibilityState !== 'visible' || loading) return;
+    if (selectedIds.size || openActionMenuId || editingStatusId || editingStageId || editingAssignId || showAddModal || openLeadId) return;
+    fetchLeads(true);
+  };
+  useEffect(() => {
+    const tick = () => autoRefreshRef.current?.();
+    const timer = setInterval(tick, 15000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
+  }, []);
 
   const handleCompleteFollowup = async (id) => {
     try { await followupAPI.complete(id, { outcome: 'Completed' }); fetchLeads(); }
