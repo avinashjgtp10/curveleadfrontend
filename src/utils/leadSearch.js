@@ -1,3 +1,6 @@
+// The Leads search only runs once at least this many characters are typed (shorter text would match almost everything).
+export const MIN_SEARCH_LENGTH = 3;
+export const effectiveSearch = value => (String(value ?? '').trim().length >= MIN_SEARCH_LENGTH ? value : '');
 export const DEFAULT_HIDDEN_STAGES = Object.freeze(['unqualified', 'lost']);
 export const normalizeHiddenStages = value => Array.isArray(value)
   ? [...new Set(value.filter(v => typeof v === 'string').map(v => v.trim().toLowerCase()).filter(Boolean))]
