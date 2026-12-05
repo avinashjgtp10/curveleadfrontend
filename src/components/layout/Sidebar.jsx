@@ -90,7 +90,7 @@ const Sidebar = ({ isOpen, onClose }) => {
                 <ChevronDown size={14} className={`transition-transform ${isCollapsed ? '-rotate-90' : ''}`} />
               </button>
               {!isCollapsed && items.map(item => (
-                <NavLink key={item.path} to={item.path} onClick={onClose}
+                <NavLink key={item.path} to={item.path} end={item.end} onClick={onClose}
                   className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors mb-0.5 ${isActive ? 'bg-brand-50 text-brand-700' : 'text-gray-600 hover:bg-gray-50'}`}>
                   <item.icon size={18} /> {item.label}
                   {badgeFor(item.path) > 0 && (

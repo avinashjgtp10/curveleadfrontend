@@ -140,6 +140,7 @@ const App = () => (
           <Route path="quotations/:id/edit" element={<QuotationEditorPage />} />
           <Route path="quotations/:id" element={<QuotationViewPage />} />
           <Route path="staff" element={<StaffPage />} />
+          <Route path="staff/attendance" element={<StaffPage />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="revenue" element={<RevenuePage />} />
           <Route path="coaching" element={<CoachingPage />} />
