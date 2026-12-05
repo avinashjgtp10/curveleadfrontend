@@ -5,9 +5,10 @@ import { Link } from 'react-router-dom';
 import { useSearchParams } from 'react-router-dom';
 import { settingsAPI, authAPI, templateAPI, stageAPI, statusAPI, campaignAPI, leadAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { User, Building, CheckCircle, MessageSquare, Trash2, Plus, Edit2, Layers, GripVertical, X, ChevronDown, ChevronRight, Tag } from 'lucide-react';
+import { Globe, User, Building, CheckCircle, MessageSquare, Trash2, Plus, Edit2, Layers, GripVertical, X, ChevronDown, ChevronRight, Tag } from 'lucide-react';
 import { useConfirmDialog } from '../components/ui/ConfirmDialog';
 import { useToast } from '../components/ui/Toast';
+import TimezoneSettings from '../components/TimezoneSettings.jsx';
 import { COUNTRIES, CURRENCIES, timezones, currencySymbol, currencyName, countryProfile, bankLabel } from '../utils/locale';
 
 const SettingsPage = () => {
@@ -131,7 +132,6 @@ const SettingsPage = () => {
       } catch (e) {
         // Money already recorded keeps its numbers — the owner confirms they understand that.
         if (e.response?.status !== 409 || e.response?.data?.code !== 'CURRENCY_CHANGE_CONFIRM') throw e;
-        if (!window.confirm(`${e.response.data.error}\n\nChange the currency to ${e.response.data.to}?`)) return;
         await settingsAPI.update({ ...settings, ...business, confirm_currency_change: true });
       }
       setBusinessOriginal(business);
@@ -153,7 +153,6 @@ const SettingsPage = () => {
         await settingsAPI.update({ ...settings, ...next });
       } catch (e) {
         if (e.response?.status !== 409 || e.response?.data?.code !== 'CURRENCY_CHANGE_CONFIRM') throw e;
-        if (!window.confirm(`${e.response.data.error}\n\nChange the currency to ${e.response.data.to}?`)) return;
         await settingsAPI.update({ ...settings, ...next, confirm_currency_change: true });
       }
       setBusiness(b => ({ ...b, currency }));
@@ -363,7 +362,7 @@ const SettingsPage = () => {
     { id: 'profile', label: 'My Profile', icon: User },
     { id: 'business', label: 'Business', icon: Building },
     { id: 'templates', label: 'Templates', icon: MessageSquare },
-    ...(['admin','super_admin'].includes(user?.role) ? [{id:'assignment',label:'Assignment',icon:User},{id:'messaging',label:'Messaging',icon:MessageSquare},{id:'developer',label:'Developer',icon:Building}] : []),
+    ...(['admin','super_admin'].includes(user?.role) ? [{id:'assignment',label:'Assignment',icon:User},{id:'timezone',label:'Timezone',icon:Globe},{id:'messaging',label:'Messaging',icon:MessageSquare},{id:'developer',label:'Developer',icon:Building}] : []),
     { id: 'pipeline', label: 'Pipeline', icon: Layers },
   ];
 
@@ -389,6 +388,7 @@ const SettingsPage = () => {
 
         <div className="bg-white rounded-2xl border p-5">
           {tab === 'assignment' && <><AssignmentRulesSection/><div className="mt-5"><FeatureSettings assignment/></div></>}
+          {tab === 'timezone' && <TimezoneSettings />}
           {tab === 'messaging' && <FeatureSettings/>}
           {tab === 'developer' && <FeatureSettings developer/>}
           {tab === 'profile' && (

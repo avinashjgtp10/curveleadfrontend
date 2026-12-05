@@ -7,6 +7,7 @@ import useVoiceCall from '../../hooks/useVoiceCall';
 import useVoiceStatus from '../../hooks/useVoiceStatus';
 import { useAuth } from '../../context/AuthContext';
 import PitchPanel from './PitchPanel';
+import LeadClock, { LeadClockChip } from '../lead/LeadClock';
 import CallDrawer from './CallDrawer';
 import Button from '../ui/Button';
 
@@ -121,6 +122,7 @@ export default function LeadCallButton({ lead, onLogged, onRequestFollowup, onNe
         </button>
         {menuOpen && (
           <div role="menu" className="absolute right-0 top-full mt-1 w-64 bg-white border rounded-lg shadow-lg z-30 py-1">
+            <div className="px-3 py-2 border-b"><LeadClockChip lead={lead} /></div>
             <button role="menuitem" type="button" onClick={startInApp} disabled={!canInApp} title={inAppReason || undefined}
               className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
               <span className="block font-medium">Call from CurveLead</span>
@@ -144,7 +146,8 @@ export default function LeadCallButton({ lead, onLogged, onRequestFollowup, onNe
           <div className="p-5 space-y-4">
             <div className="flex items-center justify-between"><h2 className="text-lg font-bold">Call {v.auth.lead.name}</h2>
               <button onClick={v.hangup} className="p-1.5 hover:bg-gray-100 rounded-lg" aria-label="Cancel"><X size={18} /></button></div>
-            <dl className="text-sm space-y-2">
+            <LeadClock lead={lead} />
+            <dl className="text-sm space-y-2 pt-3 border-t">
               <div className="flex justify-between"><dt className="text-gray-500">Calling</dt><dd className="font-medium">{v.auth.destination.number}</dd></div>
               <div className="flex justify-between"><dt className="text-gray-500">Destination</dt><dd className="font-medium">{v.auth.destination.country}</dd></div>
               <div className="flex justify-between"><dt className="text-gray-500">Your caller ID</dt><dd className="font-medium">{v.auth.callerId}</dd></div>
