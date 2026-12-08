@@ -3,6 +3,7 @@ import ChartLegend from '../components/ui/ChartLegend';
 import ErrorState, { errorMessage } from '../components/ui/ErrorState';
 import { sourceLabel } from '../utils/leadData.js';
 import { formatDateTime } from '../utils/dateTime.js';
+import { formatLeadTime } from '../utils/leadTime.js';
 import { useEffect, useRef, useState } from 'react';
 import { reportsAPI, leadAPI, stageAPI, brochuresAPI } from '../services/api';
 import {
@@ -76,7 +77,7 @@ const Spinner = () => (
 
 const formatReportValue = (lead, key) => {
   const value = lead[key];
-  if (key === 'created_at') return value ? formatDateTime(value, undefined, { dateStyle: undefined, timeStyle: undefined, }) : '';
+  if (key === 'created_at') return value ? formatLeadTime(value, lead, { dateStyle: undefined, timeStyle: undefined, }) : '';
   return value ?? '';
 };
 
@@ -1048,7 +1049,7 @@ const ReportsPage = () => {
                       <td>{l.phone}</td>
                       <td className="capitalize">{l.stage}</td>
                       <td>{l.assigned_to_name || '—'}</td>
-                      <td className="text-right text-gray-500">{formatDateTime(l.created_at, undefined, { dateStyle: undefined, timeStyle: undefined, })}</td>
+                      <td className="text-right text-gray-500">{formatLeadTime(l.created_at, l, { dateStyle: undefined, timeStyle: undefined, })}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -12,6 +12,7 @@ export const PAGE_TITLES = {
   "/lead-automation": "Lead Automation",
   "/automations": "Automations",
   "/staff": "Team",
+  "/staff/attendance": "Attendance",
   "/reports": "Reports",
   "/revenue": "Revenue & ROI",
   "/billing": "Billing",

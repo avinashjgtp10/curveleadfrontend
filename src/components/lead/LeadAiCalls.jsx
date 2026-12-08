@@ -1,10 +1,11 @@
-import { formatDateTime } from '../../utils/dateTime.js';
+import { formatLeadTime } from '../../utils/leadTime.js';
+import LeadClock from './LeadClock.jsx';
 import { useState, useEffect, useRef } from 'react';
 import { Phone, PhoneCall, Loader2, CheckCircle, XCircle, ChevronDown, ChevronUp, PhoneMissed, AlertCircle, Download, FileText } from 'lucide-react';
 import { aiCallingAPI } from '../../services/api';
 import { useToast } from '../ui/Toast';
 
-const fmtDate = (d) => formatDateTime(d, undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const fmtDate = (d, lead) => formatLeadTime(d, lead, { dateStyle: 'medium', timeStyle: 'short' });
 
 const fmtDuration = (s) => {
   if (!s) return '';
@@ -95,7 +96,7 @@ const AnalysisPanel = ({ analysis, hideSummary }) => {
   );
 };
 
-const CallCard = ({ call }) => {
+const CallCard = ({ call, lead }) => {
   const [expanded, setExpanded] = useState(false);
   const [showTranscript, setShowTranscript] = useState(false);
   const hasAnalysis = call.status === 'completed' && call.analysis;
@@ -113,7 +114,7 @@ const CallCard = ({ call }) => {
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium truncate">{call.agent_name || 'AI Agent'}{call.voice_name ? ` · ${call.voice_name}` : ''}</p>
           <p className="text-[10px] text-gray-400">
-            {fmtDate(call.created_at)}{call.duration_seconds ? ` · ${fmtDuration(call.duration_seconds)}` : ''}
+            {fmtDate(call.created_at, lead)}{call.duration_seconds ? ` · ${fmtDuration(call.duration_seconds)}` : ''}
           </p>
         </div>
         <StatusChip status={call.status} />
@@ -174,7 +175,7 @@ const CallCard = ({ call }) => {
   );
 };
 
-export default function LeadAiCalls({ leadId }) {
+export default function LeadAiCalls({ leadId, lead }) {
   const toast = useToast();
   const [calls, setCalls] = useState([]);
   const [agents, setAgents] = useState([]);
@@ -250,6 +251,7 @@ export default function LeadAiCalls({ leadId }) {
                 className="w-full px-3 py-2.5 border rounded-lg text-sm bg-white mb-3">
                 {agents.map(a => <option key={a.id} value={a.id}>{a.name}{a.voice_name ? ` (${a.voice_name})` : ''}</option>)}
               </select>
+              {lead && <div className="mb-3"><LeadClock lead={lead} /></div>}
               <div className="flex gap-2">
                 <button onClick={handleCall} disabled={calling}
                   className="flex items-center gap-1.5 text-xs bg-brand-600 text-white px-4 py-2 rounded-lg hover:bg-brand-700 disabled:opacity-60">
@@ -278,7 +280,7 @@ export default function LeadAiCalls({ leadId }) {
         </div>
       ) : (
         <div className="space-y-3">
-          {calls.map(c => <CallCard key={c.id} call={c} />)}
+          {calls.map(c => <CallCard key={c.id} call={c} lead={lead} />)}
         </div>
       )}
     </div>

@@ -2,13 +2,15 @@ import { stageBadgeClass } from '../utils/stageStyles';
 import PageLoader from '../components/ui/PageLoader';
 import {IMPORT_FIELDS,presetMapping} from '../utils/importPresets';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { DEFAULT_HIDDEN_STAGES, normalizeHiddenStages, effectiveHiddenStages, createLatestRequest } from '../utils/leadSearch';
+import { DEFAULT_HIDDEN_STAGES, normalizeHiddenStages, effectiveHiddenStages, createLatestRequest, effectiveSearch, MIN_SEARCH_LENGTH } from '../utils/leadSearch';
 import { isRequestCancelled } from '../services/queryCache';
 import SearchHighlight from '../components/ui/SearchHighlight';
 import { sourceLabel } from '../utils/leadData.js';
 import { parsePhoneNumberFromString, getCountryCallingCode } from 'libphonenumber-js';
 import { workspaceCountry } from '../utils/locale';
 import { formatDateTime, toDateTimeInput, parseTimestamp } from '../utils/dateTime.js';
+import { formatLeadTime, leadZone, countryName } from '../utils/leadTime.js';
+import LeadPlaceFields from '../components/lead/LeadPlaceFields.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -111,6 +113,7 @@ const LEADS_COLUMNS = [
   { key: 'date', label: 'Created', defaultOn: true },
   { key: 'phone', label: 'Phone (own column)', defaultOn: false },
   { key: 'location', label: 'City', defaultOn: true },
+  { key: 'country', label: 'Country', defaultOn: true },
   { key: 'source', label: 'Source', defaultOn: true },
   { key: 'campaign', label: 'Campaign', defaultOn: true },
   { key: 'score', label: 'Score', defaultOn: false },
@@ -150,14 +153,16 @@ const SLA_STATUS_LABELS = {
   responded_5min: 'Responded ≤5 min',
 };
 // One line: "Today 3:30 pm · 3h late", "Tomorrow 10:00 am", "8 Oct, 4:00 pm".
-const dueLabel = (iso) => {
+// Shown in the LEAD's own time and calendar day (the follow-up carries lead_timezone), with the zone named: "Tomorrow 10:00 am IST".
+const dueLabel = (iso, lead) => {
   if (!iso) return '—';
+  const zone = leadZone(lead);
   const due = new Date(iso), now = new Date();
-  const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const day = (d) => Date.parse(`${toDateTimeInput(d, zone.timezone).slice(0, 10)}T00:00:00Z`);
   const diffDays = Math.round((day(due) - day(now)) / 86400000);
-  const time = formatDateTime(iso, undefined, { dateStyle: undefined, timeStyle: undefined, hour: 'numeric', minute: '2-digit' });
+  const time = formatLeadTime(iso, lead, { dateStyle: undefined, timeStyle: undefined, hour: 'numeric', minute: '2-digit' });
   const when = diffDays === 0 ? `Today ${time}` : diffDays === 1 ? `Tomorrow ${time}` : diffDays === -1 ? `Yesterday ${time}`
-    : formatDateTime(iso, undefined, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    : formatLeadTime(iso, lead, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   const lateMs = now - due;
   if (lateMs <= 0) return when;
   const mins = Math.round(lateMs / 60000);
@@ -264,6 +269,8 @@ const LeadsPage = () => {
   const rawSearch = view === 'followups' ? fuFilters.search : filters.search;
   const debouncedSearch = useDebouncedValue(rawSearch);
   const searchPending = rawSearch !== debouncedSearch;
+  const activeSearch = effectiveSearch(debouncedSearch); // under 3 characters the list is not filtered
+  const searchTooShort = !!String(rawSearch || '').trim() && String(rawSearch).trim().length < MIN_SEARCH_LENGTH;
 
   const [editingStageId, setEditingStageId] = useState(null);
   const [editingAssignId, setEditingAssignId] = useState(null);
@@ -306,7 +313,7 @@ const LeadsPage = () => {
   const [pageSize, setPageSize] = useState(100);
   const PAGE_SIZE_OPTIONS = [100, 200, 300, 400, 500];
   const getDefaultDate = () => { const d = new Date(); d.setSeconds(0, 0); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
-  const [newLead, setNewLead] = useState({ name: '', phone: '', email: '', location: '', business_name: '', address: '', product: '', source: 'manual', campaign_id: '', notes: '', lead_date: getDefaultDate(), whatsapp_opt_in: false });
+  const [newLead, setNewLead] = useState({ name: '', phone: '', email: '', location: '', country: '', state: '', timezone: '', business_name: '', address: '', product: '', source: 'manual', campaign_id: '', notes: '', lead_date: getDefaultDate(), whatsapp_opt_in: false });
   const [newLeadErrors, setNewLeadErrors] = useState({});
   const [addingLead, setAddingLead] = useState(false);
   const newLeadNameRef = useRef(null);
@@ -527,42 +534,67 @@ const LeadsPage = () => {
   const activeDates = view === 'followups' ? fuFilters : filters;
   const dateRangeInvalid = !!(activeDates.date_from && activeDates.date_to && activeDates.date_from > activeDates.date_to);
 
-  const requestKey = JSON.stringify([preferenceKey, view, { ...filters, search: debouncedSearch }, { ...fuFilters, search: debouncedSearch }, page, pageSize, sortState, appliedHiddenStages]);
+  const requestKey = JSON.stringify([preferenceKey, view, { ...filters, search: activeSearch }, { ...fuFilters, search: activeSearch }, page, pageSize, sortState, appliedHiddenStages]);
   useEffect(() => {
     if (preferencesReady && !searchPending) fetchLeads();
     return () => requestManager.current.cancel();
   }, [requestKey, preferencesReady, searchPending]);
 
-  const fetchLeads = async () => {
+  // `silent` is the background refresh: no spinner, selection kept, and failures stay quiet.
+  const fetchLeads = async (silent = false) => {
+    silent = silent === true;
     if (!preferencesReady || searchPending) return;
     if (dateRangeInvalid) { setLoading(false); return; }
     const request = requestManager.current.begin();
-    setSelectedIds(new Set()); setLoading(true); setLoadError('');
+    if (!silent) { setSelectedIds(new Set()); setLoading(true); setLoadError(''); }
     try {
       if (view === 'followups') {
-        const currentFilters = { ...fuFilters, search: debouncedSearch };
+        const currentFilters = { ...fuFilters, search: activeSearch };
         const res = await leadAPI.getFollowupsToday(compactParams(getFollowupApiFilters(currentFilters)), { signal: request.signal });
         if (!request.isCurrent()) return;
         setFollowups(filterFollowupsForScope(res.data.followups || [], currentFilters));
         setSearchMode('none');
       } else {
         const limit = view === 'pipeline' ? 500 : pageSize;
-        const params = compactParams({ ...filters, search: debouncedSearch, ...sortState, page, limit, hide_stages: appliedHiddenStages.join(',') });
+        const params = compactParams({ ...filters, search: activeSearch, ...sortState, page, limit, hide_stages: appliedHiddenStages.join(',') });
         const res = await leadAPI.getAll(params, { signal: request.signal });
         if (!request.isCurrent()) return;
-        setLeads(res.data.leads || []);
+        const incoming = res.data.leads || [];
+        if (silent && page === 1) {
+          const known = new Set(leadsRef.current.map(l => l.id));
+          const added = incoming.filter(l => !known.has(l.id)).length;
+          if (added && known.size) toast.info(`${added} new lead${added > 1 ? 's' : ''} added`);
+        }
+        setLeads(incoming);
         setSearchMode(res.data.search_mode || 'none');
         const pages = res.data.pagination?.pages || 1;
         setPagination({ total: res.data.pagination?.total || 0, pages });
         if (page > pages) setPage(pages); // e.g. the last lead on the last page was deleted
       }
-      setDisplayedSearch(debouncedSearch);
+      setDisplayedSearch(activeSearch);
     } catch (error) {
-      if (request.isCurrent() && !isRequestCancelled(error)) setLoadError(error.response?.data?.error || 'Could not load leads. Please retry.');
+      if (!silent && request.isCurrent() && !isRequestCancelled(error)) setLoadError(error.response?.data?.error || 'Could not load leads. Please retry.');
     } finally { if (request.isCurrent()) setLoading(false); }
   };
 
-  const loadData = fetchLeads;
+  const loadData = () => fetchLeads();
+
+  // New leads (e.g. from the SalonOx Book Demo form) appear on their own: refresh every 15 seconds and when the
+  // tab is shown again. It pauses while someone is selecting, editing or has a lead or form open, so the list
+  // never changes under their hands.
+  const leadsRef = useRef([]); leadsRef.current = leads;
+  const autoRefreshRef = useRef(null);
+  autoRefreshRef.current = () => {
+    if (document.visibilityState !== 'visible' || loading) return;
+    if (selectedIds.size || openActionMenuId || editingStatusId || editingStageId || editingAssignId || showAddModal || openLeadId) return;
+    fetchLeads(true);
+  };
+  useEffect(() => {
+    const tick = () => autoRefreshRef.current?.();
+    const timer = setInterval(tick, 15000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
+  }, []);
 
   const handleCompleteFollowup = async (id) => {
     try { await followupAPI.complete(id, { outcome: 'Completed' }); fetchLeads(); }
@@ -702,7 +734,7 @@ const LeadsPage = () => {
     try {
       await leadAPI.create(lead);
       setShowAddModal(false);
-      setNewLead({ name: '', phone: '', email: '', location: '', business_name: '', address: '', product: '', source: 'manual', campaign_id: '', notes: '', lead_date: getDefaultDate(), whatsapp_opt_in: false });
+      setNewLead({ name: '', phone: '', email: '', location: '', country: '', state: '', timezone: '', business_name: '', address: '', product: '', source: 'manual', campaign_id: '', notes: '', lead_date: getDefaultDate(), whatsapp_opt_in: false });
       setNewLeadErrors({});
       loadData();
     } catch (e) {
@@ -763,7 +795,7 @@ const LeadsPage = () => {
   const handleExport = async () => {
     try {
       const params = Object.fromEntries(
-        Object.entries({...filters,search:debouncedSearch,hide_stages:appliedHiddenStages.join(',')}).filter(([, v]) => v)
+        Object.entries({...filters,search:activeSearch,hide_stages:appliedHiddenStages.join(',')}).filter(([, v]) => v)
       );
       const response = await leadAPI.export(params);
       const blob = response.data instanceof Blob
@@ -1038,7 +1070,7 @@ const LeadsPage = () => {
             <div className="flex flex-wrap items-center gap-3 px-4 py-3">
               <div className="relative w-full sm:flex-1 sm:max-w-sm">
                 <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-600" />
-                <input type="text" placeholder="Name, phone or lead ID"
+                <input type="text" placeholder="Name, phone or lead ID (min. 3 characters)"
                   value={filters.search} onChange={e => handleFilterChange(f => ({ ...f, search: e.target.value }))}
                   className={`${inputClass} pl-9`} />
               </div>
@@ -1265,7 +1297,8 @@ const LeadsPage = () => {
         {dateRangeInvalid && <p role="alert" className="px-4 py-2 text-sm text-red-600">"From" date must be on or before "To" date.</p>}
         {loadError && <div role="alert" className="mx-4 my-3 text-sm text-red-700">{loadError} <button onClick={fetchLeads} className="underline">Retry loading leads</button></div>}
         {searchMode === 'fuzzy' && !searchPending && <p role="status" className="px-4 py-2 text-sm text-gray-500">No direct matches. Showing similar names.</p>}
-        {searchPending && <p role="status" className="px-4 py-2 text-sm text-gray-500">Waiting for search…</p>}
+        {searchTooShort && <p role="status" className="px-4 py-2 text-sm text-gray-500">Type at least {MIN_SEARCH_LENGTH} characters to search.</p>}
+        {searchPending && !searchTooShort && <p role="status" className="px-4 py-2 text-sm text-gray-500">Waiting for search…</p>}
 
         {view === 'list' ? (
           <div className="overflow-hidden px-5 pb-5 relative">
@@ -1278,7 +1311,7 @@ const LeadsPage = () => {
               <PageLoader message="Loading leads"/>
             ) : leads.length === 0 ? (
               <div className="border-t border-gray-200 p-12 text-center text-gray-600">
-                <p>No leads found. Try adjusting your filters or add your first lead.</p><button onClick={clearFilters} className="btn-primary mt-3">Clear filters</button>
+                <p>{activeSearch ? `No leads match “${activeSearch.trim()}”. Check the spelling or try fewer letters.` : 'No leads found. Try adjusting your filters or add your first lead.'}</p><button onClick={clearFilters} className="btn-primary mt-3">Clear filters</button>
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1369,6 +1402,7 @@ const LeadsPage = () => {
                       {visibleColumns.date && <SortTh sortKey="date" label="Created" sortState={sortState} onSort={handleSort} />}
                       {visibleColumns.phone && <SortTh sortKey="phone" label="Phone" sortState={sortState} onSort={handleSort} />}
                       {visibleColumns.location && <th className="px-3 py-3 text-left font-medium whitespace-nowrap">City</th>}
+ {visibleColumns.country && <th className="px-3 py-3 text-left font-medium whitespace-nowrap">Country</th>}
                       {visibleColumns.source && <SortTh sortKey="source" label="Source" sortState={sortState} onSort={handleSort} />}
                       {visibleColumns.campaign && <th className="px-3 py-3 text-left font-medium whitespace-nowrap">Campaign</th>}
                       {visibleColumns.score && <SortTh sortKey="score" label="Score" sortState={sortState} onSort={handleSort} />}
@@ -1402,14 +1436,20 @@ const LeadsPage = () => {
                         <td className="px-3 py-3 text-xs text-gray-500 whitespace-nowrap">
                           {l.created_at ? (
                             <>
-                              <span className="block">{formatDateTime(l.created_at, undefined, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', year: '2-digit' })}</span>
-                              <span className="block text-xs text-gray-600">{formatDateTime(l.created_at, undefined, { dateStyle: undefined, timeStyle: undefined, hour: 'numeric', minute: '2-digit' })}</span>
+                              <span className="block">{formatLeadTime(l.created_at, l, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', year: '2-digit' }, { zone: false })}</span>
+                              <span className="block text-xs text-gray-600">{formatLeadTime(l.created_at, l, { dateStyle: undefined, timeStyle: undefined, hour: 'numeric', minute: '2-digit' })}</span>
                             </>
                           ) : '—'}
                         </td>
                         )}
                         {visibleColumns.phone && <td className="px-3 py-3 text-gray-700"><SearchHighlight value={l.phone} search={displayedSearch} phone /></td>}
                         {visibleColumns.location && <td className="px-3 py-3 text-gray-600">{l.location || '—'}</td>}
+                        {visibleColumns.country && (() => {
+                          const z = leadZone(l);
+                          const iso = l.country || z.country;
+                          return <td className="px-3 py-3 text-gray-700 whitespace-nowrap">{iso ? countryName(iso) : <span className="text-gray-400">—</span>}
+                            {iso && !z.fallback && <span className="block text-[11px] text-gray-400" title={z.timezone}>{z.abbreviation}</span>}</td>;
+                        })()}
                         {visibleColumns.source && <td className="px-3 py-3 text-gray-600 capitalize">{sourceLabel(l.source)}</td>}
                         {visibleColumns.campaign && <td className="px-3 py-3 text-gray-600">{l.campaign_name || '—'}</td>}
                         {visibleColumns.score && (
@@ -1628,7 +1668,7 @@ const LeadsPage = () => {
                             </span>
                           </td>
                           <td className="px-3 py-3 whitespace-nowrap" title={healthStyle.label}>
-                            <span className={`text-xs font-semibold ${health === 'good' ? 'text-gray-700' : 'text-red-600'}`}>{dueLabel(f.next_followup_at)}</span>
+                            <span className={`text-xs font-semibold ${health === 'good' ? 'text-gray-700' : 'text-red-600'}`}>{dueLabel(f.next_followup_at, f)}</span>
                           </td>
                           <td className="px-3 py-3 text-gray-500 text-xs max-w-[200px] truncate">{f.notes || '—'}</td>
                           <td className="px-3 py-3 text-right">
@@ -1742,6 +1782,7 @@ const LeadsPage = () => {
                 <input type="text" placeholder="City" value={newLead.location} onChange={e => setNewLead({ ...newLead, location: e.target.value })}
                   className="w-full px-3 py-2.5 border rounded-lg text-sm" />
               </div>
+              <LeadPlaceFields value={newLead} onChange={patch => setNewLead(n => ({ ...n, ...patch }))} />
               <div>
                 <label className="block text-xs text-gray-500 mb-1">Address</label>
                 <textarea placeholder="Address" value={newLead.address} onChange={e => setNewLead({ ...newLead, address: e.target.value })}

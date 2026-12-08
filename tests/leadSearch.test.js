@@ -21,3 +21,10 @@ test('late responses cannot overwrite newer searches or updates after unmount',(
  assert.equal(old.signal.aborted,true);assert.equal(old.isCurrent(),false);assert.equal(current.isCurrent(),true);
  manager.cancel();assert.equal(current.signal.aborted,true);assert.equal(current.isCurrent(),false);
 });
+
+import { effectiveSearch, MIN_SEARCH_LENGTH } from '../src/utils/leadSearch.js';
+test('search only applies from 3 characters (spaces do not count)', () => {
+  assert.equal(MIN_SEARCH_LENGTH, 3);
+  for (const v of ['', ' ', 'a', 'ab', ' ab ', undefined, null]) assert.equal(effectiveSearch(v), '');
+  for (const v of ['abc', 'Dhu', ' abc ', '987']) assert.equal(effectiveSearch(v), v);
+});

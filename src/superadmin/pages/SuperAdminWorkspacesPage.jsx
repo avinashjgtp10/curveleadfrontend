@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Eye, Edit2, Ban, CheckCircle2, Layers, Building2, Users, Clock, ShieldOff, UserRound, UserPlus, CreditCard, X, Plus, Trash2,
+  Eye, Edit2, Ban, CheckCircle2, Layers, Building2, Users, Clock, ShieldOff, UserRound, UserPlus, CreditCard, X, Plus, Trash2, Download,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import SearchInput from '../components/ui/SearchInput';
@@ -13,6 +13,7 @@ import LinkStatCard from '../components/ui/LinkStatCard';
 import StatusBadge from '../components/StatusBadge';
 import EmptyState from '../../components/ui/EmptyState';
 import { useConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { useToast } from '../../components/ui/Toast';
 import { superAdminAPI } from '../../services/api';
 
 const PAGE_SIZE = 10;
@@ -46,6 +47,7 @@ const DetailRow = ({ label, children }) => (
 const SuperAdminWorkspacesPage = () => {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
+  const toast = useToast();
   const [tenants, setTenants] = useState([]);
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -60,6 +62,8 @@ const SuperAdminWorkspacesPage = () => {
   const [formErrors, setFormErrors] = useState({});
   const [createError, setCreateError] = useState('');
   const [creating, setCreating] = useState(false);
+  const [checked, setChecked] = useState(() => new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [selected, setSelected] = useState(null);
   const [tab, setTab] = useState('Details');
   const [drawerData, setDrawerData] = useState({ users: [], leads: [], campaigns: [], campaignTotal: 0, loading: false });
@@ -99,8 +103,34 @@ const SuperAdminWorkspacesPage = () => {
       && (statusFilter === 'All Status' || t.subscription_status === statusFilter);
   }), [tenants, search, planFilter, statusFilter]);
 
+  const [sort, setSort] = useState({ key: 'created_at', dir: 'desc' });
+  const toggleSort = (key) => { setSort(s => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'name' ? 'asc' : 'desc' })); setPage(1); };
+  const sorted = useMemo(() => {
+    const val = (t) => (['user_count', 'lead_count'].includes(sort.key) ? Number(t[sort.key] || 0)
+      : sort.key === 'created_at' ? new Date(t.created_at || 0).getTime() : String(t[sort.key] || '').toLowerCase());
+    const dir = sort.dir === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => (val(a) > val(b) ? dir : val(a) < val(b) ? -dir : 0));
+  }, [filtered, sort]);
+  const SortTh = ({ k, children }) => (
+    <th className="text-left px-4 py-3 font-semibold">
+      <button type="button" onClick={() => toggleSort(k)} className="inline-flex items-center gap-1 uppercase hover:text-gray-600">
+        {children}<span className={sort.key === k ? 'text-indigo-600' : 'opacity-30'}>{sort.key === k && sort.dir === 'asc' ? '▲' : '▼'}</span>
+      </button>
+    </th>
+  );
+
+  const exportCsv = () => {
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = [['Organization', 'Owner', 'Email', 'Phone', 'Plan', 'Users', 'Leads', 'Status', 'Created']]
+      .concat(sorted.map(t => [t.name, t.owner_name, t.owner_email, t.owner_phone, t.plan_name, t.user_count, t.lead_count, statusLabel(t.subscription_status), t.created_at ? new Date(t.created_at).toISOString().slice(0, 10) : '']));
+    const url = URL.createObjectURL(new Blob([`﻿${rows.map(r => r.map(esc).join(',')).join('\n')}`], { type: 'text/csv;charset=utf-8' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'organizations.csv' });
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageItems = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const count = (status) => tenants.filter(t => t.subscription_status === status).length;
 
   const setStatus = async (t, subscription_status) => {
@@ -150,20 +180,38 @@ const SuperAdminWorkspacesPage = () => {
     } finally { setCreating(false); }
   };
 
-  const handleDelete = async (t) => {
+  const allOnPageChecked = pageItems.length > 0 && pageItems.every(t => checked.has(t.id));
+  const toggleOne = (id) => setChecked(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const togglePage = () => setChecked(prev => {
+    const n = new Set(prev);
+    pageItems.forEach(t => (allOnPageChecked ? n.delete(t.id) : n.add(t.id)));
+    return n;
+  });
+
+  const handleBulkDelete = async () => {
+    const targets = tenants.filter(t => checked.has(t.id));
+    if (!targets.length) return;
     const ok = await confirm({
-      title: 'Delete organization?',
-      message: `"${t.name}" and all of its users, leads and data will be permanently deleted. This cannot be undone.`,
+      title: `Delete ${targets.length} organization${targets.length > 1 ? 's' : ''}?`,
+      message: `${targets.map(t => `"${t.name}"`).join(', ')} and all of their users, leads and data will be permanently deleted. This cannot be undone.`,
       confirmText: 'Delete',
     });
     if (!ok) return;
-    try {
-      await superAdminAPI.deleteTenant(t.id);
-      if (selected?.id === t.id) setSelected(null);
-      load();
-    } catch (err) {
-      window.alert(err.response?.data?.error || 'Could not delete the organization.');
+    setBulkDeleting(true);
+    const results = await Promise.allSettled(targets.map(t => superAdminAPI.deleteTenant(t.id)));
+    const failed = targets.filter((_, i) => results[i].status === 'rejected');
+    setChecked(new Set(failed.map(t => t.id)));
+    if (selected && !failed.some(t => t.id === selected.id) && targets.some(t => t.id === selected.id)) setSelected(null);
+    setBulkDeleting(false);
+    if (failed.length) {
+      failed.forEach(t => {
+        const r = results[targets.indexOf(t)].reason;
+        toast.error(`${t.name}: ${r?.response?.data?.error || 'Could not delete the organization.'}`);
+      });
+    } else {
+      toast.success(`${targets.length} organization${targets.length > 1 ? 's' : ''} deleted.`);
     }
+    load();
   };
 
   const detailPath = (t) => `/super-admin/workspaces/${t.id}`;
@@ -177,10 +225,16 @@ const SuperAdminWorkspacesPage = () => {
     <div className="max-w-7xl mx-auto space-y-4">
       <PageHeader title="Organizations" subtitle="Manage every business organization running on CurveLead."
         action={
-          <button onClick={() => setCreateOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">
-            <Plus size={16} /> Create Organization
-          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={exportCsv} disabled={!sorted.length}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border bg-white text-gray-700 text-sm font-semibold hover:bg-gray-50 disabled:opacity-50">
+              <Download size={16} /> Export CSV
+            </button>
+            <button onClick={() => setCreateOpen(true)}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">
+              <Plus size={16} /> Create Organization
+            </button>
+          </div>
         } />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -197,27 +251,48 @@ const SuperAdminWorkspacesPage = () => {
           <SelectFilter value={statusFilter} onChange={v => { setStatusFilter(v); setPage(1); }} allLabel="All Status" options={['trial', 'active', 'cancelled', 'expired', 'halted']} />
         </div>
 
+        {checked.size > 0 && (
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b bg-indigo-50/60 text-sm">
+            <span className="font-medium text-indigo-700">{checked.size} selected</span>
+            <div className="flex items-center gap-2">
+              <button onClick={() => setChecked(new Set())} className="px-3 py-1.5 rounded-lg border text-gray-600 bg-white hover:bg-gray-50">Clear</button>
+              <button onClick={handleBulkDelete} disabled={bulkDeleting}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700 disabled:opacity-50">
+                <Trash2 size={14} /> {bulkDeleting ? 'Deleting…' : 'Delete selected'}
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-[11px] text-gray-400 uppercase border-b bg-slate-50/60">
-                <th className="text-left px-4 py-3 font-semibold">Organization</th>
+                <th className="px-4 py-3 w-10">
+                  <input type="checkbox" aria-label="Select all organizations on this page" checked={allOnPageChecked} onChange={togglePage}
+                    className="w-4 h-4 rounded border-gray-300 accent-indigo-600 cursor-pointer" />
+                </th>
+                <SortTh k="name">Organization</SortTh>
                 <th className="text-left px-4 py-3 font-semibold">Owner</th>
                 <th className="text-left px-4 py-3 font-semibold">Email</th>
                 <th className="text-left px-4 py-3 font-semibold">Phone</th>
                 <th className="text-left px-4 py-3 font-semibold">Plan</th>
-                <th className="text-left px-4 py-3 font-semibold">Users</th>
-                <th className="text-left px-4 py-3 font-semibold">Leads</th>
-                <th className="text-left px-4 py-3 font-semibold">Status</th>
-                <th className="text-left px-4 py-3 font-semibold">Created</th>
+                <SortTh k="user_count">Users</SortTh>
+                <SortTh k="lead_count">Leads</SortTh>
+                <SortTh k="subscription_status">Status</SortTh>
+                <SortTh k="created_at">Created</SortTh>
                 <th className="text-left px-4 py-3 font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={10} className="text-center text-gray-400 py-10">Loading…</td></tr>
+                <tr><td colSpan={11} className="text-center text-gray-400 py-10">Loading…</td></tr>
               ) : pageItems.map((t, i) => (
-                <tr key={t.id} className="border-b last:border-0 hover:bg-gray-50 cursor-pointer" onClick={() => openDrawer(t)}>
+                <tr key={t.id} className={`border-b last:border-0 hover:bg-gray-50 cursor-pointer ${checked.has(t.id) ? 'bg-indigo-50/40' : ''}`} onClick={() => openDrawer(t)}>
+                  <td className="px-4 py-3 w-10" onClick={e => e.stopPropagation()}>
+                    <input type="checkbox" aria-label={`Select ${t.name}`} checked={checked.has(t.id)} onChange={() => toggleOne(t.id)}
+                      className="w-4 h-4 rounded border-gray-300 accent-indigo-600 cursor-pointer" />
+                  </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className="inline-flex items-center gap-2.5 font-medium text-gray-800"><OrgAvatar index={i} />{t.name}</span>
                   </td>
@@ -242,13 +317,12 @@ const SuperAdminWorkspacesPage = () => {
                       t.subscription_status === 'halted'
                         ? { label: 'Activate Organization', icon: CheckCircle2, onClick: () => setStatus(t, 'active') }
                         : { label: 'Suspend Organization', icon: Ban, danger: true, onClick: () => setStatus(t, 'halted') },
-                      { label: 'Delete', icon: Trash2, danger: true, onClick: () => handleDelete(t) },
                     ]} />
                   </td>
                 </tr>
               ))}
               {!loading && !pageItems.length && (
-                <tr><td colSpan={10}><EmptyState message="No organizations found." /></td></tr>
+                <tr><td colSpan={11}><EmptyState message="No organizations found." /></td></tr>
               )}
             </tbody>
           </table>
