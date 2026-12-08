@@ -6,10 +6,10 @@ import { DEFAULT_HIDDEN_STAGES, normalizeHiddenStages, effectiveHiddenStages, cr
 import { isRequestCancelled } from '../services/queryCache';
 import SearchHighlight from '../components/ui/SearchHighlight';
 import { sourceLabel } from '../utils/leadData.js';
-import { parsePhoneNumberFromString, getCountryCallingCode } from 'libphonenumber-js';
+import { parsePhoneNumberFromString, getCountryCallingCode, getCountries } from 'libphonenumber-js';
 import { workspaceCountry } from '../utils/locale';
 import { formatDateTime, toDateTimeInput, parseTimestamp } from '../utils/dateTime.js';
-import { formatLeadTime, leadZone, countryName } from '../utils/leadTime.js';
+import { formatLeadTime, leadZone, countryName, countryFlag } from '../utils/leadTime.js';
 import LeadPlaceFields from '../components/lead/LeadPlaceFields.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -89,7 +89,7 @@ const FilterDropdown = ({ value, onChange, options, className }) => {
   );
 };
 
-const EMPTY_FILTERS = { metric:'',from:'',to:'',activity:'',include_all_stages:'', search: '', stage: '', lead_status: '', source: '', score: '', followup_health: '', sla_status: '', assigned_to: '', date_field: '', date_from: '', date_to: '' };
+const EMPTY_FILTERS = { metric:'',from:'',to:'',activity:'',include_all_stages:'', search: '', stage: '', lead_status: '', source: '', score: '', followup_health: '', sla_status: '', assigned_to: '', country: '', date_field: '', date_from: '', date_to: '' };
 const FOLLOWUP_HEALTH_OPTIONS = [
   { value: '', label: 'All' },
   { value: 'good', label: '🟢 Good' },
@@ -122,6 +122,9 @@ const LEADS_COLUMNS = [
 ];
 // Country picker for Add lead; the workspace's own country is listed first.
 const PHONE_COUNTRIES = ['IN', 'AE', 'SA', 'QA', 'OM', 'KW', 'BH', 'US', 'GB', 'CA', 'AU', 'SG', 'MY', 'NP', 'LK', 'BD'];
+// Every country for the Leads filter: the common ones first, then the rest A-Z.
+const FILTER_COUNTRIES = [...PHONE_COUNTRIES, ...getCountries().filter(c => !PHONE_COUNTRIES.includes(c)).sort((a, b) => countryName(a).localeCompare(countryName(b)))]
+  .map(c => ({ value: c, label: `${countryFlag(c)} ${countryName(c)}${c === 'AE' ? ' (Dubai, Abu Dhabi)' : ''}`.trim() }));
 const LEADS_COLUMNS_STORAGE_KEY = 'leadsTableVisibleColumns.v2';
 const loadVisibleColumns = () => {
   const defaults = Object.fromEntries(LEADS_COLUMNS.map(c => [c.key, c.defaultOn]));
@@ -1238,6 +1241,20 @@ const LeadsPage = () => {
                     />
                   </div>
 
+                  {/* Country */}
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold uppercase text-gray-600 tracking-wide">Country</label>
+                    <FilterDropdown
+                      value={filters.country}
+                      onChange={v => handleFilterChange(f => ({ ...f, country: v }))}
+                      className={selectClass}
+                      options={[
+                        { value: '', label: 'All countries' },
+                        ...FILTER_COUNTRIES,
+                      ]}
+                    />
+                  </div>
+
                   {/* Lead Date Range */}
                   <div className="space-y-1 col-span-2">
                     <label className="text-xs font-bold uppercase text-gray-600 tracking-wide">Date</label>
@@ -1277,7 +1294,7 @@ const LeadsPage = () => {
           <div className="flex flex-wrap gap-2 px-4 py-3" aria-label="Active lead filters">
             {Object.entries(filters).filter(([key, value]) => !['date_field','from','to','include_all_stages'].includes(key) && value).map(([key, value]) => (
               <span key={key} className="inline-flex items-center gap-1 bg-brand-50 text-brand-700 border border-brand-200 text-xs px-2.5 py-1 rounded-full">
-                {key === 'metric' ? `Period: ${value === 'won' ? 'Won' : 'Created'} · ${formatDateTime(filters.from)} – ${formatDateTime(filters.to)} (end exclusive)` : key === 'activity' ? `Activity: ${value.replace(/_/g,' ')}` : `${key === 'date_from' ? 'From' : key === 'date_to' ? 'To' : key.replace(/_/g, ' ')}: ${key === 'source' ? sourceLabel(value) : key === 'assigned_to' ? staff.find(s => s.id === value)?.name || value : value}`}
+                {key === 'metric' ? `Period: ${value === 'won' ? 'Won' : 'Created'} · ${formatDateTime(filters.from)} – ${formatDateTime(filters.to)} (end exclusive)` : key === 'activity' ? `Activity: ${value.replace(/_/g,' ')}` : `${key === 'date_from' ? 'From' : key === 'date_to' ? 'To' : key.replace(/_/g, ' ')}: ${key === 'source' ? sourceLabel(value) : key === 'assigned_to' ? staff.find(s => s.id === value)?.name || value : key === 'country' ? countryName(value) : value}`}
                 <button aria-label={`Remove ${key.replace(/_/g, ' ')} filter`} onClick={() => handleFilterChange(f => ({ ...f, [key]: '', ...(key==='metric'?{from:'',to:''}:{}) }))}><X size={11} /></button>
               </span>
             ))}
