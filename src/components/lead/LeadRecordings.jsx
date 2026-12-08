@@ -1,4 +1,4 @@
-import { formatDateTime } from '../../utils/dateTime.js';
+import { formatLeadTime } from '../../utils/leadTime.js';
 import { useState, useEffect, useRef } from 'react';
 import { Mic, Video, Upload, Loader2, CheckCircle, XCircle, Clock, ChevronDown, ChevronUp, Trash2, AlertCircle, RefreshCw } from 'lucide-react';
 import { recordingAPI } from '../../services/api';
@@ -11,7 +11,7 @@ const fmtSize = (bytes) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-const fmtDate = (d) => formatDateTime(d, undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const fmtDate = (d, lead) => formatLeadTime(d, lead, { dateStyle: 'medium', timeStyle: 'short' });
 
 const StatusChip = ({ status }) => {
   const map = {
@@ -102,7 +102,7 @@ const AnalysisPanel = ({ analysis }) => {
   );
 };
 
-const RecordingCard = ({ recording, onDelete, onRetry }) => {
+const RecordingCard = ({ recording, lead, onDelete, onRetry }) => {
   const [expanded, setExpanded] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const hasAnalysis = recording.analysis_status === 'done';
@@ -127,7 +127,7 @@ const RecordingCard = ({ recording, onDelete, onRetry }) => {
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium truncate">{recording.title || recording.file_name}</p>
           <p className="text-[10px] text-gray-400">
-            {recording.uploaded_by_name && `${recording.uploaded_by_name} · `}{fmtDate(recording.created_at)}
+            {recording.uploaded_by_name && `${recording.uploaded_by_name} · `}{fmtDate(recording.created_at, lead)}
             {recording.file_size ? ` · ${fmtSize(recording.file_size)}` : ''}
           </p>
         </div>
@@ -178,7 +178,7 @@ const RecordingCard = ({ recording, onDelete, onRetry }) => {
   );
 };
 
-export default function LeadRecordings({ leadId }) {
+export default function LeadRecordings({ leadId, lead }) {
   const confirm = useConfirmDialog();
   const toast = useToast();
   const [recordings, setRecordings] = useState([]);
@@ -326,7 +326,7 @@ export default function LeadRecordings({ leadId }) {
       ) : (
         <div className="space-y-3">
           {recordings.map(r => (
-            <RecordingCard key={r.id} recording={r} onDelete={handleDelete} onRetry={handleRetry} />
+            <RecordingCard key={r.id} recording={r} lead={lead} onDelete={handleDelete} onRetry={handleRetry} />
           ))}
         </div>
       )}

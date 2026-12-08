@@ -17,6 +17,8 @@ const SuperAdminWorkspaceDetailPage = () => {
   const [leads, setLeads] = useState([]);
   const [payments, setPayments] = useState([]);
   const [logs, setLogs] = useState([]);
+  const [activityLogsLoading, setActivityLogsLoading] = useState(true);
+  const [activityLogsError, setActivityLogsError] = useState('');
 
   useEffect(() => {
     setLoading(true);
@@ -25,15 +27,29 @@ const SuperAdminWorkspaceDetailPage = () => {
       superAdminAPI.getUsers(),
       superAdminAPI.getLeads({ tenant_id: id, limit: 50 }),
       superAdminAPI.getPaymentHistory(),
-      superAdminAPI.getActivityLogs(),
-    ]).then(([tRes, uRes, lRes, pRes, aRes]) => {
+    ]).then(([tRes, uRes, lRes, pRes]) => {
       const w = (tRes.data.tenants || []).find(t => String(t.id) === String(id));
       setWorkspace(w || null);
       setTeam((uRes.data.users || []).filter(u => String(u.tenant_id) === String(id)));
       setLeads(lRes.data.leads || []);
       setPayments((pRes.data.payments || []).filter(p => w && p.workspace === w.name));
-      setLogs((aRes.data.logs || []).filter(l => w && l.workspace === w.name));
     }).catch(console.error).finally(() => setLoading(false));
+  }, [id]);
+
+  useEffect(() => {
+    let active = true;
+    setActivityLogsLoading(true);
+    setActivityLogsError('');
+    setLogs([]);
+    superAdminAPI.getActivityLogs({ tenant_id: id })
+      .then(({ data }) => { if (active) setLogs(data.logs || []); })
+      .catch(error => {
+        if (!active) return;
+        console.error(error);
+        setActivityLogsError(error.response?.data?.error || 'Could not load organization activity logs.');
+      })
+      .finally(() => { if (active) setActivityLogsLoading(false); });
+    return () => { active = false; };
   }, [id]);
 
   if (loading) return (
@@ -207,7 +223,11 @@ const SuperAdminWorkspaceDetailPage = () => {
               <th className="text-left px-4 py-3 font-semibold">Status</th>
             </tr></thead>
             <tbody>
-              {logs.map(l => (
+              {activityLogsLoading && <tr><td colSpan={4} className="text-center text-gray-400 py-10">Loading activity logs…</td></tr>}
+              {!activityLogsLoading && activityLogsError && (
+                <tr><td colSpan={4} role="alert" className="text-center text-red-600 py-10">{activityLogsError}</td></tr>
+              )}
+              {!activityLogsLoading && !activityLogsError && logs.map(l => (
                 <tr key={l.id} className="border-b last:border-0">
                   <td className="px-4 py-3 text-gray-400">{new Date(l.created_at).toLocaleString('en-IN')}</td>
                   <td className="px-4 py-3 font-medium text-gray-800">{l.actor_name}</td>
@@ -215,7 +235,9 @@ const SuperAdminWorkspaceDetailPage = () => {
                   <td className="px-4 py-3"><StatusBadge status={l.status} /></td>
                 </tr>
               ))}
-              {!logs.length && <tr><td colSpan={4}><EmptyState message="No activity recorded yet." /></td></tr>}
+              {!activityLogsLoading && !activityLogsError && !logs.length && (
+                <tr><td colSpan={4}><EmptyState message="No activity recorded yet." /></td></tr>
+              )}
             </tbody>
           </table>
         </div>

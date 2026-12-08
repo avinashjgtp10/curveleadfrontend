@@ -1,13 +1,14 @@
+import { formatLeadTime } from '../../utils/leadTime.js';
 import { useState } from 'react';
 import { History } from 'lucide-react';
 import { automationAPI } from '../../services/api';
 import { timelineLine, currentLine } from '../../utils/automationInsights';
 
 const DOT = { ok: 'bg-green-500', warn: 'bg-amber-500', bad: 'bg-red-500', muted: 'bg-gray-300' };
-const when = (iso) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const when = (iso, lead) => formatLeadTime(iso, lead, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 // Everything automation did for this lead, oldest first. Loads when opened.
-export default function AutomationTimeline({ leadId }) {
+export default function AutomationTimeline({ leadId, lead }) {
   const [state, setState] = useState({ open: false, loading: false, error: '', data: null });
   const toggle = async () => {
     if (state.open) return setState((s) => ({ ...s, open: false }));
@@ -32,7 +33,7 @@ export default function AutomationTimeline({ leadId }) {
                   <span className={`absolute -left-[21px] top-1 w-2.5 h-2.5 rounded-full ${DOT[l.tone]}`} />
                   <p className="text-xs font-medium text-gray-800">{l.title}</p>
                   {l.detail && <p className="text-[11px] text-gray-500">{l.detail}</p>}
-                  <p className="text-[10px] text-gray-400">{when(e.at)}</p>
+                  <p className="text-[10px] text-gray-400">{when(e.at, lead)}</p>
                 </li>); })}
             </ol>
           )}

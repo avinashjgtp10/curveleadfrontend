@@ -1,9 +1,10 @@
 import { initials } from '../utils/leadData.js';
 import { formatDateTime } from '../utils/dateTime.js';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { staffAPI, teamAPI, assignmentRuleAPI } from '../services/api';
 import { Plus, UserCog, X, Trash2, Users, Edit2, Mail, Phone, Calendar, RotateCcw, RefreshCw, MessageCircle, KeyRound, ShieldCheck, MoreVertical, ChevronDown } from 'lucide-react';
+import StaffAttendance from '../components/StaffAttendance.jsx';
 import { useConfirmDialog } from '../components/ui/ConfirmDialog';
 import { useToast } from '../components/ui/Toast';
 
@@ -19,6 +20,7 @@ const assignmentSummary = (rules) => {
 const StaffPage = () => {
   const confirm = useConfirmDialog();
   const toast = useToast();
+  const tab = useLocation().pathname.endsWith('/attendance') ? 'attendance' : 'management';
   const [staff, setStaff] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -249,6 +251,18 @@ const StaffPage = () => {
 
 
   const activeStaffCount = staff.filter(s => s.is_active !== false).length;
+
+  if (tab === 'attendance') {
+    return (
+      <div className="max-w-5xl mx-auto space-y-5">
+        <div>
+          <h1 className="text-lg font-bold text-gray-900">Staff Attendance</h1>
+          <p className="text-sm text-gray-500">View staff attendance records and manage weekly off</p>
+        </div>
+        <StaffAttendance staff={staff} />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-5xl mx-auto space-y-5">

@@ -6,6 +6,7 @@ import { loadRazorpay } from '../utils/razorpay';
 import { useToast } from '../components/ui/Toast';
 import { useAuth } from '../context/AuthContext';
 import { formatDateTime, toDateTimeInput } from '../utils/dateTime.js';
+import { formatLeadTime, formatLeadClock, leadZone } from '../utils/leadTime.js';
 import useStaffNames from '../hooks/useStaffNames';
 import { formatMinor, toMinor, callResult, durationText, chargeText, outcomeLabel, filterCalls, latestCallByLead, retryableLeadIds, OUTCOME_OPTIONS, STATUS_FILTERS } from '../utils/voiceCall';
 
@@ -100,8 +101,11 @@ const History = ({ isAdmin }) => {
             return (
               <tr key={c.id}>
                 <td className="px-3 py-2 w-8">{canRetry(c) && <input type="checkbox" aria-label="Select for retry" checked={picked.has(c.id)} onChange={() => toggle(c.id)} />}</td>
-                <td className="px-3 py-2 whitespace-nowrap">{fmt(c.started_at)}</td>
-                <td className="px-3 py-2">{c.lead_id ? <button type="button" className="text-brand-600 hover:underline" onClick={() => setViewLeadId(c.lead_id)}>Open lead</button> : '\u2014'}</td>
+                <td className="px-3 py-2 whitespace-nowrap" title={`Workspace time: ${fmt(c.started_at)}${leadZone(c).fallback ? ' (lead location unknown, so the workspace timezone is used)' : ''}`}>{c.started_at ? formatLeadTime(c.started_at, c, { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</td>
+                <td className="px-3 py-2">{c.lead_id ? (<>
+                  <button type="button" className="text-brand-600 hover:underline text-left" onClick={() => setViewLeadId(c.lead_id)}>{c.lead_name || 'Open lead'}</button>
+                  <span className="block text-[11px] text-gray-500" title={leadZone(c).timezone}>Local now {formatLeadClock(Date.now(), c)}</span>
+                </>) : '—'}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{names[c.agent_id] || (c.agent_id ? 'Agent' : '\u2014')}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{c.to_number}</td>
                 <td className="px-3 py-2">
