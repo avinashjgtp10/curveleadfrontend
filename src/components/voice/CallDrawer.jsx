@@ -3,6 +3,7 @@ import { Phone, PhoneOff, Mic, MicOff, Pause, Play, Hash, AlertTriangle, WifiOff
 import { voiceAPI } from '../../services/api';
 import { allowedOutcomes, defaultOutcome, fillScript, formatDuration, formatMinor, nextSteps, outcomeLabel } from '../../utils/voiceCall';
 import PitchPanel from './PitchPanel';
+import { LeadClockChip } from '../lead/LeadClock';
 import Button from '../ui/Button';
 import { useToast } from '../ui/Toast';
 
@@ -93,6 +94,7 @@ export default function CallDrawer({ lead, v, pitch, agentName, onClose, onRetry
           <div className="min-w-0">
             <h2 className="text-base font-bold truncate">{lead.name}</h2>
             <p className="text-sm text-gray-500">{v.auth?.destination?.number}</p>
+            <LeadClockChip lead={lead} className="mt-1" />
           </div>
           {!live && <button onClick={requestClose} aria-label="Close call panel" className="p-1.5 hover:bg-gray-100 rounded-lg"><X size={18} /></button>}
         </header>

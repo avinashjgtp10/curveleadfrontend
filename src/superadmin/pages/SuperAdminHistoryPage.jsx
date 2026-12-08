@@ -50,10 +50,11 @@ const TABS = {
 };
 
 const SuperAdminHistoryPage = () => {
-  const [tab, setTab] = useState('cleanups');
+  const [tab, setTab] = useState('deletions');
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [needsMigration, setNeedsMigration] = useState(false);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState(ALL_TYPES);
@@ -67,13 +68,20 @@ const SuperAdminHistoryPage = () => {
 
   useEffect(() => {
     setLoading(true);
+    setLoadError('');
     config.load({
       page, limit: pageSize,
       ...(search.trim() ? { search: search.trim() } : {}),
       ...(config.hasTypeFilter && typeFilter !== ALL_TYPES ? { type: typeFilter } : {}),
     })
       .then(({ data }) => { setRows(data.history || []); setTotal(data.total || 0); setNeedsMigration(!!data.needs_migration); })
-      .catch(console.error)
+      .catch(error => {
+        console.error(error);
+        setRows([]);
+        setTotal(0);
+        setNeedsMigration(false);
+        setLoadError(error.response?.data?.error || 'Could not load account history.');
+      })
       .finally(() => setLoading(false));
   }, [tab, page, pageSize, search, typeFilter]);
 
@@ -151,19 +159,21 @@ const SuperAdminHistoryPage = () => {
             <tbody>
               {loading ? (
                 <tr><td colSpan={visibleColumns.length} className="text-center text-gray-400 py-10">Loading…</td></tr>
+              ) : loadError ? (
+                <tr><td colSpan={visibleColumns.length} role="alert" className="text-center text-red-600 py-10">{loadError}</td></tr>
               ) : rows.map(r => (
                 <tr key={r.id} className="border-b last:border-0 hover:bg-gray-50">
                   {visibleColumns.map(c => <td key={c.key} className="px-4 py-3 align-top whitespace-nowrap">{c.render(r)}</td>)}
                 </tr>
               ))}
-              {!loading && !rows.length && (
+              {!loading && !loadError && !rows.length && (
                 <tr><td colSpan={visibleColumns.length}><EmptyState message={search || typeFilter !== ALL_TYPES ? 'No records match your search.' : config.empty} className="py-10" /></td></tr>
               )}
             </tbody>
           </table>
         </div>
 
-        {!loading && (
+        {!loading && !loadError && (
           <div className="flex items-center justify-between flex-wrap gap-3 px-5 py-4 border-t text-sm text-gray-500">
             <label className="flex items-center gap-3">
               Rows per page:

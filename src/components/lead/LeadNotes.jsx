@@ -1,4 +1,4 @@
-import { formatDateTime } from '../../utils/dateTime.js';
+import { formatLeadTime } from '../../utils/leadTime.js';
 import { useEffect, useState } from 'react';
 import { notesAPI } from '../../services/api';
 import { Plus, Edit2, Trash2, X, MessageSquare, Phone, Calendar, FileText } from 'lucide-react';
@@ -19,7 +19,7 @@ const noteTypeColors = {
   follow_up: 'bg-amber-100 text-amber-700',
 };
 
-const LeadNotes = ({ leadId, onActivityAdded }) => {
+const LeadNotes = ({ leadId, lead, onActivityAdded }) => {
   const confirm = useConfirmDialog();
   const toast = useToast();
   const [notes, setNotes] = useState([]);
@@ -119,7 +119,7 @@ const LeadNotes = ({ leadId, onActivityAdded }) => {
               </div>
               <p className="text-sm text-gray-700 whitespace-pre-wrap">{n.note}</p>
               <p className="text-[10px] text-gray-400 mt-2">
-                {n.created_by_name || 'Unknown'} • {formatDateTime(n.created_at, undefined, { dateStyle: undefined, timeStyle: undefined, })}
+                {n.created_by_name || 'Unknown'} • {formatLeadTime(n.created_at, lead, { dateStyle: undefined, timeStyle: undefined, })}
               </p>
             </div>
           ))}
