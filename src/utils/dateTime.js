@@ -5,6 +5,7 @@ export function setWorkspaceTimezone(tz) {
   try { new Intl.DateTimeFormat('en', { timeZone: tz }); workspaceTimezone = tz || DEFAULT_TIMEZONE; }
   catch { workspaceTimezone = DEFAULT_TIMEZONE; }
 }
+export const getWorkspaceTimezone = () => workspaceTimezone;
 export function parseTimestamp(value) {
   if (value == null || value === '' || value === 0 || value === '0') return null;
   // PostgreSQL legacy timestamp strings represent UTC, even without an offset.

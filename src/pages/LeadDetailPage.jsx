@@ -5,6 +5,10 @@ import { normalizePhone } from '../utils/leadData.js';
 import { sourceLabel } from '../utils/leadData.js';
 import { initials } from '../utils/leadData.js';
 import { formatDateTime, toDateTimeInput, dateTimeInputToUTC } from '../utils/dateTime.js';
+import { formatLeadTime, leadZone, sourceLabel as zoneSourceLabel, countryName } from '../utils/leadTime.js';
+import LeadPlaceFields from '../components/lead/LeadPlaceFields.jsx';
+import { LeadClockChip } from '../components/lead/LeadClock.jsx';
+import LeadTimeHint from '../components/lead/LeadTimeHint.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
@@ -21,7 +25,7 @@ import LeadIntentCard from '../components/lead/LeadIntentCard';
 import ShareBrochureModal from '../components/lead/ShareBrochureModal';
 import { useToast } from '../components/ui/Toast';
 import DateTimePicker from '../components/ui/DateTimePicker';
-import { ArrowLeft, Phone, MessageCircle, Mail, MapPin, Zap, Edit2, Check, CheckCheck, AlertCircle, Clock, X, Send, FileText, List, Calendar, ChevronDown, PhoneCall, MessageSquare, Navigation, StickyNote, GitBranch, UserCheck, Share2, Star, PlusCircle, Paperclip, Radio, CheckCircle, ChevronLeft, ChevronRight, Video, Gauge, Building2, Users, Workflow, PlayCircle, Ban, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Phone, MessageCircle, Mail, MapPin, Zap, Edit2, Check, CheckCheck, AlertCircle, Clock, X, Send, FileText, List, Calendar, ChevronDown, PhoneCall, MessageSquare, Navigation, StickyNote, GitBranch, UserCheck, Share2, Star, PlusCircle, Paperclip, Radio, CheckCircle, ChevronLeft, ChevronRight, Video, Gauge, Building2, Users, Workflow, PlayCircle, Ban, AlertTriangle, Globe } from 'lucide-react';
 import { formatMoney, currencySymbol } from '../utils/locale';
 import LeadCallButton from '../components/voice/LeadCallButton';
 import LastCallLine from '../components/voice/LastCallLine';
@@ -732,7 +736,7 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
     { id: 'activity', label: 'Activity' },
   ];
 
-  const fmtDateTime = (d) => d ? formatDateTime(d, undefined, { dateStyle: undefined, timeStyle: undefined,  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  const fmtDateTime = (d) => d ? formatLeadTime(d, lead, { dateStyle: undefined, timeStyle: undefined,  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
   const automationStatusStyle = {
     active:    { label: 'Active',    cls: 'bg-blue-50 text-blue-700', dot: 'bg-blue-500' },
     completed: { label: 'Completed', cls: 'bg-teal-50 text-teal-700', dot: 'bg-teal-500' },
@@ -837,7 +841,7 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
         <LeadIntentCard lead={lead} activities={activities} onRecalculate={handleAIScore} />
 
         {/* Recent calls (CurveLead Voice) — hidden when calling isn't enabled */}
-        <LeadCallsCard leadId={id} refreshKey={callRefresh} />
+        <LeadCallsCard leadId={id} lead={lead} refreshKey={callRefresh} />
 
         {/* Automation Sequence — only shown if this lead has ever been enrolled */}
         {enrollment && (
@@ -918,6 +922,7 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
                     <input value={form.location || ''} onChange={e => setForm({ ...form, location: e.target.value })}
                       className="w-full mt-0.5 px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-300" />
                   </div>
+                  <div className="col-span-2"><LeadPlaceFields value={form} onChange={patch => setForm(f => ({ ...f, ...patch }))} /></div>
                   <div className="col-span-2">
                     <label className="text-xs text-gray-500">Address</label>
                     <textarea value={form.address || ''} onChange={e => setForm({ ...form, address: e.target.value })}
@@ -986,11 +991,25 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
                   )}
                   <div className="flex items-center gap-2">
                     <MapPin size={14} className="text-gray-400 shrink-0" />
-                    {lead.location ? (
-                      <span>{lead.location}</span>
+                    {lead.location || lead.state || lead.country ? (
+                      <span>{[lead.location, lead.state, lead.country ? countryName(lead.country) : null].filter(Boolean).join(', ')}</span>
                     ) : (
                       <button onClick={() => { setEditing(true); loadStaff(); }} className="text-xs text-brand-600 hover:underline">Add city →</button>
                     )}
+                  </div>
+                  <div className="flex items-center gap-2" title="Lead's own local time">
+                    <LeadClockChip lead={lead} />
+                  </div>
+                  <div className="flex items-start gap-2" data-testid="lead-timezone-setting">
+                    <Globe size={14} className="text-gray-400 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="text-xs text-gray-500">Timezone</p>
+                      <p className="font-medium break-words">{leadZone(lead).timezone} <span className="text-gray-400 font-normal">({leadZone(lead).abbreviation})</span></p>
+                      <p className="text-[11px] text-gray-400">
+                        {leadZone(lead).fallback ? 'Workspace timezone — lead location unknown' : zoneSourceLabel(leadZone(lead))}
+                        {' · '}<button type="button" onClick={() => { setEditing(true); loadStaff(); }} className="text-brand-600 hover:underline">Change</button>
+                      </p>
+                    </div>
                   </div>
                   <div className="flex items-start gap-2">
                     <Navigation size={14} className="text-gray-400 shrink-0 mt-0.5" />
@@ -1021,11 +1040,11 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
                     <p className="text-xs text-gray-500">Lead date</p>
                     <p className="font-medium flex items-center gap-1.5">
                       <Calendar size={13} className="text-gray-400" />
-                      {formatDateTime(lead.lead_date || lead.created_at, undefined, { dateStyle: undefined, timeStyle: undefined,  day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                      {formatLeadTime(lead.lead_date || lead.created_at, lead, { dateStyle: undefined, timeStyle: undefined,  day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
                     </p>
                     {/* The list shows when CurveLead saved the lead; say so when it differs from the lead date. */}
                     {lead.lead_date && lead.created_at && Math.abs(new Date(lead.lead_date) - new Date(lead.created_at)) > 60000 && (
-                      <p className="text-[11px] text-gray-400 mt-0.5">Added to CurveLead {formatDateTime(lead.created_at, undefined, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</p>
+                      <p className="text-[11px] text-gray-400 mt-0.5">Added to CurveLead {formatLeadTime(lead.created_at, lead, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</p>
                     )}
                   </div>
                   <div className="pt-2 border-t">
@@ -1089,7 +1108,7 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
                   }
                 />
                 {stageSince && (
-                  <p className="text-[10px] text-gray-400 mt-1" title={formatDateTime(stageSince, undefined, { dateStyle: 'medium', timeStyle: 'short' })}>
+                  <p className="text-[10px] text-gray-400 mt-1" title={formatLeadTime(stageSince, lead, { dateStyle: 'medium', timeStyle: 'short' })}>
                     In this stage for {formatDuration(stageSince)}
                   </p>
                 )}
@@ -1141,7 +1160,7 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
                   {nextFollowup.followup_type === 'demo' ? '🎥 Demo scheduled:' : 'Next scheduled:'}
                 </p>
                 <p className={`text-xs mt-0.5 ${nextFollowup.followup_type === 'demo' ? 'text-violet-600' : 'text-amber-600'}`}>
-                  {formatDateTime(nextFollowup.next_followup_at, undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+                  {formatLeadTime(nextFollowup.next_followup_at, lead, { dateStyle: 'medium', timeStyle: 'short' })}
                   {' '}· <span className="capitalize">{nextFollowup.followup_type}</span>
                 </p>
                 {nextFollowup.followup_type === 'call' && lead?.phone && (
@@ -1170,6 +1189,7 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
                   onChange={v => setFollowupForm({ ...followupForm, next_followup_at: v })}
                   min={getLocalNow()}
                   className="w-full" />
+                <LeadTimeHint value={followupForm.next_followup_at} lead={lead} />
               </div>
 
               <div>
@@ -1232,7 +1252,7 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
           </div>
 
           {/* Discussion Notes */}
-          <LeadNotes leadId={id} onActivityAdded={loadData} />
+          <LeadNotes leadId={id} lead={lead} onActivityAdded={loadData} />
 
           {/* Follow-up History */}
           {(followupHistory.length > 0 || historyLoading) && (
@@ -1255,6 +1275,7 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
                         <DateTimePicker value={editFollowupForm.next_followup_at}
                           onChange={v => setEditFollowupForm({ ...editFollowupForm, next_followup_at: v })}
                           className="w-full" />
+                        <LeadTimeHint value={editFollowupForm.next_followup_at} lead={lead} />
                         <div className="flex gap-1">
                           {['call', 'whatsapp', 'visit', 'demo'].map(t => (
                             <button key={t} type="button" onClick={() => setEditFollowupForm({ ...editFollowupForm, followup_type: t })}
@@ -1304,7 +1325,7 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
                         </div>
                         {f.notes && <p className="text-xs text-gray-500 mt-1 truncate">{f.notes}</p>}
                         <p className="text-[10px] text-gray-400 mt-1">
-                          {formatDateTime(f.next_followup_at, undefined, { dateStyle: undefined, timeStyle: undefined,  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                          {formatLeadTime(f.next_followup_at, lead, { dateStyle: undefined, timeStyle: undefined,  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                         </p>
                       </div>
                     )
@@ -1381,7 +1402,7 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
                   <div className={`max-w-[70%] px-3 py-2 rounded-2xl text-sm ${m.direction === 'outbound' ? 'bg-brand-600 text-white' : 'bg-gray-100'}`}>
                     <p className="whitespace-pre-wrap">{m.message}</p>
                     <p className={`text-[10px] mt-1 flex items-center gap-1 ${m.direction === 'outbound' ? 'text-white/70 justify-end' : 'text-gray-400'}`}>
-                      {formatDateTime(m.sent_at, undefined, { dateStyle: undefined, timeStyle: undefined,  hour: 'numeric', minute: '2-digit' })}
+                      {formatLeadTime(m.sent_at, lead, { dateStyle: undefined, timeStyle: undefined,  hour: 'numeric', minute: '2-digit' }, { zone: false })}
                       {m.direction === 'outbound' && <MessageStatus status={m.status} />}
                     </p>
                     {m.direction === 'outbound' && m.status === 'failed' && (
@@ -1458,16 +1479,16 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
       {activeTab === 'notes' && (
       <div className="space-y-4 pt-4">
           {/* Notes */}
-          <LeadNotes leadId={id} onActivityAdded={loadData} />
+          <LeadNotes leadId={id} lead={lead} onActivityAdded={loadData} />
 
           {/* Attachments */}
-          <LeadAttachments leadId={id} onActivityAdded={loadData} />
+          <LeadAttachments leadId={id} lead={lead} onActivityAdded={loadData} />
 
           {/* Recordings */}
-          <LeadRecordings leadId={id} />
+          <LeadRecordings leadId={id} lead={lead} />
 
           {/* AI Voice Calls */}
-          <LeadAiCalls leadId={id} />
+          <LeadAiCalls leadId={id} lead={lead} />
       </div>
       )}
 
@@ -1503,7 +1524,7 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
                 </span>
               </div>
 
-              <AutomationTimeline leadId={id} />
+              <AutomationTimeline leadId={id} lead={lead} />
               <div className="p-5"><AutomationRecovery enrollment={enrollment} onRecovered={async () => { const { data } = await automationAPI.getEnrollments([id]); setEnrollment(data.enrollments?.[id] || null); }} /></div>
               <div className="p-5 grid grid-cols-2 gap-x-4 gap-y-5">
                 <div className="col-span-2">
@@ -1602,7 +1623,7 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
                             )}
                           </div>
                           {a.description && <p className="text-xs text-gray-500 mt-0.5">{a.metadata?.scheduled_at
-                            ? `Scheduled for ${formatDateTime(a.metadata.scheduled_at)}${a.metadata.meeting_url ? ` · Link: ${a.metadata.meeting_url}` : ''}`
+                            ? `Scheduled for ${formatLeadTime(a.metadata.scheduled_at, lead)}${a.metadata.meeting_url ? ` · Link: ${a.metadata.meeting_url}` : ''}`
                             : a.description}</p>}
                           {a.old_value && a.new_value && (
                             <p className="text-xs text-gray-400 mt-0.5">
@@ -1615,7 +1636,7 @@ const LeadDetailPage = ({ leadId, onClose, onPrev, onNext, hasPrev, hasNext, aut
                             <p className="text-xs text-gray-500 mt-1 bg-green-50 px-2 py-1 rounded-lg italic">"{a.whatsapp_message}"</p>
                           )}
                           <p className="text-[10px] text-gray-400 mt-1">
-                            {formatDateTime(a.created_at, undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+                            {formatLeadTime(a.created_at, lead, { dateStyle: 'medium', timeStyle: 'short' })}
                           </p>
                         </div>
                       </div>
