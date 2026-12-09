@@ -2,7 +2,8 @@ import PageLoader from '../ui/PageLoader';
 import { groupNotifications } from '../../utils/notifications';
 import { parseTimestamp, formatDateTime } from '../../utils/dateTime';
 import { useState, useEffect, useRef } from 'react';
-import { Bell, CheckCheck, Calendar, Zap, Info, Video, AlertTriangle, UserCog, UserPlus, Settings, MessageCircle } from 'lucide-react';
+import { Bell, CheckCheck, Calendar, Zap, Info, Video, AlertTriangle, UserCog, UserPlus, Settings, MessageCircle, Volume2, VolumeX } from 'lucide-react';
+import { useToast } from '../ui/Toast';
 import { notificationsAPI, authAPI } from '../../services/api';
 import NotificationSettingsModal from './NotificationSettingsModal';
 import { useNavigate } from 'react-router-dom';
@@ -22,11 +23,40 @@ const typeIcon = (type) => {
 
 // Fires a real OS-level desktop notification (separate from the in-app bell dropdown).
 // No-ops silently if the browser doesn't support it or the user hasn't granted permission.
+// Returns true when a popup was shown, so the caller can fall back to an in-app message.
 const showBrowserNotification = (n, onClick, desktopEnabled) => {
-  if (!desktopEnabled || !('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!desktopEnabled || !('Notification' in window) || Notification.permission !== 'granted') return false;
   const popup = new Notification(n.title, { body: n.message || '', tag: n.id });
   popup.onclick = () => { window.focus(); onClick(n); popup.close(); };
+  return true;
 };
+
+// A short two-tone chime made with the Web Audio API, so no sound file is needed.
+// Browsers only allow audio after the user has interacted with the page once.
+let audioCtx = null;
+const playChime = () => {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    audioCtx = audioCtx || new Ctx();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    [[880, 0], [1175, 0.16]].forEach(([freq, delay]) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const t = audioCtx.currentTime + delay;
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + 0.32);
+    });
+  } catch { /* audio unavailable */ }
+};
+const SOUND_KEY = 'notification_sound';
+const readSoundPref = () => { try { return localStorage.getItem(SOUND_KEY) !== 'off'; } catch { return true; } };
 
 const timeAgo = (date) => {
   const timestamp = parseTimestamp(date);
@@ -49,7 +79,20 @@ const NotificationBell = () => {
   const [showSettings, setShowSettings] = useState(false);
   const [desktopEnabled, setDesktopEnabled] = useState(true);
 
-  const current = useRef({open,desktopEnabled}); current.current={open,desktopEnabled};
+  const toast = useToast();
+  const [soundOn, setSoundOn] = useState(readSoundPref);
+  const [permission, setPermission] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'));
+  const current = useRef({open,desktopEnabled,soundOn}); current.current={open,desktopEnabled,soundOn};
+
+  const toggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    try { localStorage.setItem(SOUND_KEY, next ? 'on' : 'off'); } catch { /* storage unavailable */ }
+    if (next) playChime();
+  };
+  const enableDesktopAlerts = async () => {
+    try { setPermission(await Notification.requestPermission()); } catch { /* unsupported */ }
+  };
   const [error,setError]=useState('');
   const fetchAll = async () => {
     setLoading(true);
@@ -75,9 +118,12 @@ const NotificationBell = () => {
       setUnread(data.unreadCount || 0);
 
       if (seenIdsRef.current) {
-        list
-          .filter(n => !n.is_read && !seenIdsRef.current.has(n.id))
-          .forEach(n => showBrowserNotification(n, handleMarkRead, current.current.desktopEnabled));
+        const fresh = list.filter(n => !n.is_read && !seenIdsRef.current.has(n.id));
+        fresh.forEach(n => {
+          // No desktop popup (not allowed or turned off): still tell the user in the app.
+          if (!showBrowserNotification(n, handleMarkRead, current.current.desktopEnabled)) toast.info(n.title);
+        });
+        if (fresh.length && current.current.soundOn) playChime();
       }
       seenIdsRef.current = new Set(list.map(n => n.id));
       if (current.current.open) fetchAll();
@@ -90,7 +136,10 @@ const NotificationBell = () => {
     }).catch(() => {});
     pollNotifications();
     const interval = setInterval(pollNotifications, 30000);
-    return () => clearInterval(interval);
+    // Catch up straight away when the user returns to this tab instead of waiting for the next poll.
+    const onVisible = () => { if (document.visibilityState === 'visible') pollNotifications(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearInterval(interval); document.removeEventListener('visibilitychange', onVisible); };
   }, []);
 
   // Close on outside click
@@ -142,12 +191,24 @@ const NotificationBell = () => {
                   <CheckCheck size={12} /> Mark all read
                 </button>
               )}
+              <button onClick={toggleSound} title={soundOn ? 'Sound on — click to mute' : 'Sound off — click to turn on'}
+                aria-label={soundOn ? 'Mute notification sound' : 'Turn on notification sound'} className="p-1 text-gray-400 hover:text-gray-700 rounded">
+                {soundOn ? <Volume2 size={14} /> : <VolumeX size={14} />}
+              </button>
               <button onClick={() => { setOpen(false); setShowSettings(true); }}
                 title="Notification settings" className="p-1 text-gray-400 hover:text-gray-700 rounded">
                 <Settings size={14} />
               </button>
             </div>
           </div>
+          {permission === 'default' && (
+            <button onClick={enableDesktopAlerts} className="w-full text-left px-4 py-2 text-xs bg-amber-50 text-amber-800 border-b hover:bg-amber-100">
+              Turn on desktop alerts so new leads pop up even when this tab is in the background.
+            </button>
+          )}
+          {permission === 'denied' && (
+            <p className="px-4 py-2 text-xs bg-amber-50 text-amber-800 border-b">Desktop alerts are blocked in this browser. Allow notifications for this site in the browser's site settings.</p>
+          )}
 
           <div className="max-h-96 overflow-y-auto">
             {error&&<button role="alert" onClick={fetchAll} className="p-3 text-sm text-red-600">{error}</button>}

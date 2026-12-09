@@ -3,7 +3,8 @@ import { allAppointmentPages } from '../utils/appointmentPages';
 import PageLoader from '../components/ui/PageLoader';
 import OverdueReview from '../components/workspace/OverdueReview';
 import { initials } from '../utils/leadData.js';
-import { formatDateTime, appointmentStatus, toDateTimeInput, dateTimeInputToUTC } from '../utils/dateTime.js';
+import { formatLeadTime } from '../utils/leadTime.js';
+import { appointmentStatus, scheduledAppointmentStatus, toDateTimeInput, dateTimeInputToUTC } from '../utils/dateTime.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -13,12 +14,12 @@ import { useConfirmDialog } from '../components/ui/ConfirmDialog';
 import { useToast } from '../components/ui/Toast';
 import DatePicker from '../components/ui/DatePicker';
 import DateTimePicker from '../components/ui/DateTimePicker';
+import LeadTimeHint from '../components/lead/LeadTimeHint.jsx';
 import { AVATAR_COLORS, EMPTY_APPT_FILTERS, EMPTY_NEW_APPOINTMENT_FORM, TYPE_META, STATUS_META, APPOINTMENT_TABS, APPOINTMENTS_PAGE_LIMIT } from '../utils/constants';
 
 const avatarColor = (name) => AVATAR_COLORS[(name || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_COLORS.length];
 
 const localDay = dt => toDateTimeInput(dt).slice(0, 10);
-const todayISO = () => localDay(new Date());
 const getStatus = appointmentStatus;
 
 const AppointmentsPage = () => {
@@ -42,8 +43,6 @@ const AppointmentsPage = () => {
   const [rescheduleId, setRescheduleId] = useState(null);
   const [rescheduleAt, setRescheduleAt] = useState('');
   const [saving, setSaving] = useState(false);
-  const [hideCompleted, setHideCompleted] = useState(false);
-  const [showAllMenuOpen, setShowAllMenuOpen] = useState(false);
 
   const [showFilters, setShowFilters] = useState(false);
   const [apptFilters, setApptFilters] = useState(EMPTY_APPT_FILTERS);
@@ -93,10 +92,9 @@ const AppointmentsPage = () => {
   }, []);
 
   useEffect(() => {
-    const closeMenu = () => { setOpenMenuId(null); setShowAllMenuOpen(false); };
+    const closeMenu = () => setOpenMenuId(null);
     const handler = (e) => {
       if (!e.target.closest('[data-actions-menu]')) setOpenMenuId(null);
-      if (!e.target.closest('[data-show-all-menu]')) setShowAllMenuOpen(false);
     };
     document.addEventListener('mousedown', handler);
     window.addEventListener('scroll', closeMenu, true);
@@ -222,15 +220,10 @@ const AppointmentsPage = () => {
   const searchLower = search.trim().toLowerCase();
   const filtered = appointments
     .filter(a => {
-      if (tab === 'upcoming') return getStatus(a) === 'upcoming';
-      if (tab === 'today') return a.actionable !== false && !a.dismissed_at && !a.is_completed && localDay(a.next_followup_at) === todayISO();
-      if (tab === 'overdue') return getStatus(a) === 'overdue';
-      if (tab === 'completed') return a.is_completed;
-      return true;
+      const status = scheduledAppointmentStatus(a);
+      if (!status) return false;
+      return tab === 'all' || status === tab;
     })
-    .filter(a => (hideCompleted ? !a.is_completed : true))
-    // Dismissed rows with no date are clutter unless you're searching for something specific.
-    .filter(a => searchLower || a.next_followup_at || !a.dismissed_at)
     .filter(a => (apptFilters.type ? a.followup_type === apptFilters.type : true))
     .filter(a => (apptFilters.assigned_to ? a.assigned_to === apptFilters.assigned_to : true))
     // Unscheduled rows have no day, so they can never fall inside a date range.
@@ -286,24 +279,6 @@ const AppointmentsPage = () => {
             className="px-4 py-2.5 bg-brand-600 text-white rounded-lg text-sm font-semibold hover:bg-brand-700 flex items-center gap-1.5">
             <Plus size={16} /> New Appointment
           </button>
-          <div className="relative" data-show-all-menu>
-            <button onClick={() => setShowAllMenuOpen(v => !v)}
-              className="px-3 py-2.5 border rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 flex items-center gap-1.5">
-              {hideCompleted ? 'Hide Completed' : 'Show All'} <ChevronDown size={14} />
-            </button>
-            {showAllMenuOpen && (
-              <div className="absolute right-0 top-full mt-1 w-44 bg-white border rounded-lg shadow-lg z-30 py-1 text-left">
-                <button onClick={() => { setHideCompleted(false); setPage(1); setShowAllMenuOpen(false); }}
-                  className={`w-full text-left px-3 py-2 text-sm hover:bg-gray-50 ${!hideCompleted ? 'text-brand-600 font-medium' : 'text-gray-700'}`}>
-                  Show All
-                </button>
-                <button onClick={() => { setHideCompleted(true); if (tab === 'completed') selectTab('all'); else setPage(1); setShowAllMenuOpen(false); }}
-                  className={`w-full text-left px-3 py-2 text-sm hover:bg-gray-50 ${hideCompleted ? 'text-brand-600 font-medium' : 'text-gray-700'}`}>
-                  Hide Completed
-                </button>
-              </div>
-            )}
-          </div>
         </div>
       </div>
 
@@ -480,7 +455,7 @@ const AppointmentsPage = () => {
                         <div className="flex items-center gap-1.5 text-gray-700">
                           <Calendar size={12} className="text-gray-400 shrink-0" />
                           {a.next_followup_at
-                            ? formatDateTime(a.next_followup_at, undefined, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+                            ? formatLeadTime(a.next_followup_at, a, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
                             : <span className="text-gray-400">Not scheduled</span>}
                         </div>
                       </td>
@@ -583,6 +558,7 @@ const AppointmentsPage = () => {
             <h3 className="font-bold text-base mb-3">Reschedule Appointment</h3>
             <label className="block text-xs text-gray-500 mb-1">New Date & Time</label>
             <DateTimePicker value={rescheduleAt} onChange={setRescheduleAt} className="w-full" />
+            <LeadTimeHint value={rescheduleAt} lead={appointments.find(a => a.id === rescheduleId)} />
             <div className="flex gap-2 pt-4">
               <button onClick={() => setRescheduleId(null)} className="flex-1 px-4 py-2.5 border rounded-lg text-sm font-medium">Cancel</button>
               <button onClick={handleReschedule} disabled={saving}
@@ -630,7 +606,7 @@ const AppointmentsPage = () => {
                       ) : leadOptions.map(l => (
                         <button key={l.id} type="button"
                           onMouseDown={e => e.preventDefault()}
-                          onClick={() => { setNewForm(f => ({ ...f, lead_id: l.id, lead_name: l.name })); setLeadSearch(''); setLeadListOpen(false); setNewErrors(er => ({ ...er, lead_id: undefined })); }}
+                          onClick={() => { setNewForm(f => ({ ...f, lead_id: l.id, lead_name: l.name, lead_zone: l })); setLeadSearch(''); setLeadListOpen(false); setNewErrors(er => ({ ...er, lead_id: undefined })); }}
                           className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center justify-between gap-2">
                           <span className="font-medium truncate">{l.name}</span>
                           <span className="text-xs text-gray-400 shrink-0">{l.phone}</span>
@@ -648,6 +624,7 @@ const AppointmentsPage = () => {
                 <DateTimePicker value={newForm.next_followup_at}
                   onChange={v => { setNewForm(f => ({ ...f, next_followup_at: v })); if (newErrors.next_followup_at) setNewErrors(er => ({ ...er, next_followup_at: undefined })); }}
                   className="w-full" />
+                <LeadTimeHint value={newForm.next_followup_at} lead={newForm.lead_zone} />
                 {newErrors.next_followup_at && <p className="text-xs text-red-500 mt-1">{newErrors.next_followup_at}</p>}
               </div>
 

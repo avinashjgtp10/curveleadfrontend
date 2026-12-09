@@ -15,6 +15,7 @@ import {
   Settings,
   Share2,
   Star,
+  ClipboardCheck,
   UserCog,
   Users,
   Workflow,
@@ -32,7 +33,8 @@ export const SIDEBAR_NAV_ITEMS = [
   { path: '/gmb', label: 'GMB', icon: Star, roles: ['admin'] },
   { path: '/appointments', label: 'Appointments', icon: CalendarCheck, roles: ['admin', 'staff'] },
   { path: '/automations', label: 'Automations', icon: Workflow, roles: ['admin', 'staff'] },
-  { path: '/staff', label: 'Team', icon: UserCog, roles: ['admin'] },
+  { path: '/staff', label: 'Staff Management', icon: UserCog, roles: ['admin'], end: true },
+  { path: '/staff/attendance', label: 'Attendance', icon: ClipboardCheck, roles: ['admin', 'staff'] },
   { path: '/reports', label: 'Reports', icon: BarChart3, roles: ['admin'] },
   { path: '/revenue', label: 'Revenue & ROI', icon: Wallet, roles: ['admin'] },
   { path: '/coaching', label: 'Sales Coaching', icon: Lightbulb, roles: ['admin'] },
@@ -43,7 +45,8 @@ export const SIDEBAR_NAV_ITEMS = [
 ];
 
 export const SIDEBAR_GROUPS = [
- { label:'Sell', paths:['/dashboard','/leads','/appointments','/staff'] },
+ { label:'Sell', paths:['/dashboard','/leads','/appointments'] },
+ { label:'Staff', paths:['/staff','/staff/attendance'] },
  { label:'Engage', paths:['/whatsapp','/calling','/brochures','/ai-agent'] },
  { label:'Grow', paths:['/ads','/social','/gmb','/coaching','/reports','/revenue'] },
  { label:'Setup', paths:['/automations','/integrations','/billing','/settings','/help'] },

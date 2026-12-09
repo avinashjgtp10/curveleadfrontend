@@ -19,6 +19,7 @@ import {
   Lightbulb,
   Menu,
   MessageCircle,
+  PhoneCall,
   Plug,
   Settings,
   Share2,
@@ -59,7 +60,7 @@ const workflow = [
     icon: MessageCircle,
     label: 'Engage',
     title: 'Move every conversation to WhatsApp faster',
-    desc: 'Use a shared WhatsApp inbox, lead notes, files, brochures, and follow-ups so every salesperson knows the full context.',
+    desc: 'Use a shared WhatsApp inbox, one-click calling, lead notes, files, brochures, and follow-ups so every salesperson knows the full context.',
   },
   {
     icon: BarChart3,
@@ -97,6 +98,7 @@ const featureGroups = [
     tint: 'bg-emerald-50 text-emerald-700 ring-emerald-100',
     items: [
       { icon: MessageCircle, title: 'WhatsApp', desc: 'A shared inbox for replies, templates, broadcasts and opt-ins.' },
+      { icon: PhoneCall, title: 'Calling', desc: 'Call leads in one click, log outcomes and never miss a follow-up callback.' },
       { icon: BookOpen, title: 'Brochures', desc: 'Send approved product files to leads without hunting through folders.' },
       { icon: Bot, title: 'AI Agent', desc: 'Draft answers and automate replies using your business knowledge.' },
     ],
@@ -112,6 +114,7 @@ const featureGroups = [
       { icon: Star, title: 'GMB', desc: 'Manage Google profile updates, reviews and local visibility.', beta: true },
       { icon: Lightbulb, title: 'Sales Coaching', desc: 'Turn call history and outcomes into a practical sales playbook.' },
       { icon: BarChart3, title: 'Reports', desc: 'Measure source, staff, stage, revenue and follow-up performance.' },
+      { icon: Wallet, title: 'Revenue & ROI', desc: 'Tie closed revenue back to each campaign and see which ad spend pays off.' },
     ],
   },
   {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { LifeBuoy, Mail, Phone, Building2, Inbox, Loader2, CheckCircle2, Archive, ChevronDown } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import SearchInput from '../components/ui/SearchInput';
@@ -33,6 +34,7 @@ const PriorityBadge = ({ priority }) => {
 };
 
 const SuperAdminSupportPage = () => {
+  const location = useLocation();
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -55,6 +57,14 @@ const SuperAdminSupportPage = () => {
   };
 
   useEffect(() => { load(); }, [search, statusFilter]);
+
+  useEffect(() => {
+    if (!location.state?.openTicketId) return;
+    setExpandedId(location.state.openTicketId);
+    setSearch('');
+    setStatusFilter('All Status');
+    setPriorityFilter('All Priorities');
+  }, [location.state]);
 
   // Counts for the summary tiles come from the unfiltered ticket list.
   const loadCounts = () => superAdminAPI.getSupportTickets({})

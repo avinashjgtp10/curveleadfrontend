@@ -1,9 +1,10 @@
 import { initials } from '../utils/leadData.js';
 import { formatDateTime } from '../utils/dateTime.js';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { staffAPI, teamAPI, assignmentRuleAPI } from '../services/api';
 import { Plus, UserCog, X, Trash2, Users, Edit2, Mail, Phone, Calendar, RotateCcw, RefreshCw, MessageCircle, KeyRound, ShieldCheck, MoreVertical, ChevronDown } from 'lucide-react';
+import StaffAttendance from '../components/StaffAttendance.jsx';
 import { useConfirmDialog } from '../components/ui/ConfirmDialog';
 import { useToast } from '../components/ui/Toast';
 
@@ -19,6 +20,7 @@ const assignmentSummary = (rules) => {
 const StaffPage = () => {
   const confirm = useConfirmDialog();
   const toast = useToast();
+  const tab = useLocation().pathname.endsWith('/attendance') ? 'attendance' : 'management';
   const [staff, setStaff] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -250,16 +252,28 @@ const StaffPage = () => {
 
   const activeStaffCount = staff.filter(s => s.is_active !== false).length;
 
+  if (tab === 'attendance') {
+    return (
+      <div className="max-w-5xl mx-auto space-y-5">
+        <div>
+          <h1 className="text-lg font-bold text-gray-900">Staff Attendance</h1>
+          <p className="text-sm text-gray-500">View staff attendance records and manage weekly off</p>
+        </div>
+        <StaffAttendance staff={staff} />
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-5xl mx-auto space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-lg font-bold text-gray-900">Team</h1>
-          <p className="text-sm text-gray-500">Manage your team members, teams, and lead assignment</p>
+          <h1 className="text-lg font-bold text-gray-900">Staff</h1>
+          <p className="text-sm text-gray-500">Manage staff, teams, and lead assignment</p>
         </div>
         <button onClick={() => { setInviteErrors({}); setShowModal(true); }}
           className="px-4 py-2.5 bg-brand-600 text-white rounded-xl text-sm font-semibold hover:bg-brand-700 flex items-center gap-2 shadow-sm">
-          <Plus size={16} /> Add Member
+          <Plus size={16} /> Add Staff
         </button>
       </div>
 
@@ -365,7 +379,7 @@ const StaffPage = () => {
         ) : staff.length === 0 ? (
           <div className="text-center py-12 border border-dashed rounded-xl">
             <UserCog size={40} className="mx-auto text-gray-300 mb-3" />
-            <p className="text-gray-500 text-sm">No team members yet</p>
+            <p className="text-gray-500 text-sm">No staff yet</p>
           </div>
         ) : (
           <div className="space-y-2">
@@ -567,7 +581,7 @@ const StaffPage = () => {
           <div className="fixed inset-0 bg-black/50" onClick={() => setShowModal(false)} />
           <div className="relative bg-white rounded-2xl w-full max-w-md shadow-2xl">
             <div className="flex items-center justify-between p-5 border-b">
-              <h2 className="text-lg font-bold">Invite Team Member</h2>
+              <h2 className="text-lg font-bold">Invite Staff</h2>
               <button onClick={() => setShowModal(false)} className="p-1.5 hover:bg-gray-100 rounded-lg"><X size={18} /></button>
             </div>
             <div className="p-5 space-y-3">
