@@ -4,6 +4,9 @@ import { authAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { ArrowRight, BarChart3, CheckCircle, Eye, EyeOff, Globe2, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react';
 import BrandLogo from '../components/ui/BrandLogo';
+import { retryAfterSeconds } from '../utils/rateLimitRetry';
+
+const formatCountdown = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
 const loginHighlights = [
   { icon: Globe2, title: 'Global lead capture', text: 'Track enquiries from ads, website forms, WhatsApp, referrals, and manual uploads.' },
@@ -42,6 +45,20 @@ const LoginPage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  // Too many attempts (429): lock the button and count down so the message and button always show the same time.
+  const [lockUntil, setLockUntil] = useState(0);
+  const [tick, setTick] = useState(Date.now());
+  const secondsLeft = Math.max(0, Math.ceil((lockUntil - tick) / 1000));
+  useEffect(() => {
+    if (!lockUntil) return undefined;
+    const id = setInterval(() => { const t = Date.now(); setTick(t); if (t >= lockUntil) setLockUntil(0); }, 1000);
+    return () => clearInterval(id);
+  }, [lockUntil]);
+  const handleLoginError = (err, fallback) => {
+    const wait = err.response?.status === 429 ? retryAfterSeconds(err) : null;
+    if (wait) { setLockUntil(Date.now() + wait * 1000); setTick(Date.now()); setError(''); return; }
+    setError(err.response?.data?.error || fallback);
+  };
 
   const updateForm = (field, value) => {
     setForm(prev => ({ ...prev, [field]: value }));
@@ -63,7 +80,7 @@ const LoginPage = () => {
       const data = await login({ email, password });
       navigate(data.user?.role === 'super_admin' ? '/super-admin/dashboard' : '/dashboard');
     } catch (err) {
-      setError(err.response?.data?.error || 'Login failed.');
+      handleLoginError(err, 'Login failed.');
     } finally {
       setLoading(false);
     }
@@ -83,7 +100,7 @@ const LoginPage = () => {
       setOtpSent(true);
       setNotice('OTP sent to your email.');
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not send OTP.');
+      handleLoginError(err, 'Could not send OTP.');
     } finally {
       setLoading(false);
     }
@@ -102,7 +119,7 @@ const LoginPage = () => {
       await verifyOtp({ email: form.email, otp: form.otp });
       navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.error || 'Invalid or expired OTP.');
+      handleLoginError(err, 'Invalid or expired OTP.');
     } finally {
       setLoading(false);
     }
@@ -207,6 +224,7 @@ const LoginPage = () => {
                 </button>
               </div>
 
+              {secondsLeft > 0 && <div className="mt-4 border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-700">Too many attempts. Please try again in {formatCountdown(secondsLeft)}.</div>}
               {error && <div className="mt-4 border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-700">{error}</div>}
               {notice && <div className="mt-4 border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-700">{notice}</div>}
 
@@ -266,10 +284,10 @@ const LoginPage = () => {
                   </div>
                 )}
 
-                <button type="submit" disabled={loading}
+                <button type="submit" disabled={loading || secondsLeft > 0}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3 font-extrabold text-white shadow-lg shadow-brand-100 hover:bg-brand-700 disabled:opacity-50">
-                  {loading ? 'Please wait...' : mode === 'password' ? 'Sign In' : otpSent ? 'Verify & Sign In' : 'Send Email OTP'}
-                  {!loading && <ArrowRight size={18} />}
+                  {secondsLeft > 0 ? `Try again in ${formatCountdown(secondsLeft)}` : loading ? 'Please wait...' : mode === 'password' ? 'Sign In' : otpSent ? 'Verify & Sign In' : 'Send Email OTP'}
+                  {!loading && secondsLeft === 0 && <ArrowRight size={18} />}
                 </button>
               </form>
 
