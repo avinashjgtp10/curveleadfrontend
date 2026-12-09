@@ -1419,7 +1419,7 @@ const LeadsPage = () => {
                       {visibleColumns.date && <SortTh sortKey="date" label="Created" sortState={sortState} onSort={handleSort} />}
                       {visibleColumns.phone && <SortTh sortKey="phone" label="Phone" sortState={sortState} onSort={handleSort} />}
                       {visibleColumns.location && <th className="px-3 py-3 text-left font-medium whitespace-nowrap">City</th>}
- {visibleColumns.country && <th className="px-3 py-3 text-left font-medium whitespace-nowrap">Country</th>}
+                      {visibleColumns.country && <th className="px-3 py-3 text-left font-medium whitespace-nowrap">Country</th>}
                       {visibleColumns.source && <SortTh sortKey="source" label="Source" sortState={sortState} onSort={handleSort} />}
                       {visibleColumns.campaign && <th className="px-3 py-3 text-left font-medium whitespace-nowrap">Campaign</th>}
                       {visibleColumns.score && <SortTh sortKey="score" label="Score" sortState={sortState} onSort={handleSort} />}
@@ -1468,7 +1468,7 @@ const LeadsPage = () => {
                             {iso && !z.fallback && <span className="block text-[11px] text-gray-400" title={z.timezone}>{z.abbreviation}</span>}</td>;
                         })()}
                         {visibleColumns.source && <td className="px-3 py-3 text-gray-600 capitalize">{sourceLabel(l.source)}</td>}
-                        {visibleColumns.campaign && <td className="px-3 py-3 text-gray-600">{l.campaign_name || '—'}</td>}
+                        {visibleColumns.campaign && <td className="px-3 py-3 text-gray-600">{l.campaign_name || campaigns.find(c => String(c.id) === String(l.campaign_id))?.name || '—'}</td>}
                         {visibleColumns.score && (
                         <td className="px-3 py-3">
                           {l.lead_score ? (
