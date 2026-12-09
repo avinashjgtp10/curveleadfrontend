@@ -18,10 +18,8 @@ export const STATUS_META = {
 
 export const APPOINTMENT_TABS = [
   { id: 'all', label: 'All Appointments' },
-  { id: 'upcoming', label: 'Upcoming' },
-  { id: 'today', label: 'Today' },
-  { id: 'overdue', label: 'Overdue' },
-  { id: 'completed', label: 'Completed' },
+  { id: 'upcoming', label: 'Upcoming Appointments' },
+  { id: 'overdue', label: 'Overdue Appointments' },
 ];
 
 export const APPOINTMENTS_PAGE_LIMIT = 5;

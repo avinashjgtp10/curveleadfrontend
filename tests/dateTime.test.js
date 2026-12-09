@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDateTime, parseTimestamp, dateTimeInputToUTC, toDateTimeInput, appointmentStatus, setWorkspaceTimezone } from '../src/utils/dateTime.js';
+import { formatDateTime, parseTimestamp, dateTimeInputToUTC, toDateTimeInput, appointmentStatus, scheduledAppointmentStatus, setWorkspaceTimezone } from '../src/utils/dateTime.js';
 test('missing, invalid and epoch appointments never display 1970 or count as overdue', () => {
   for (const value of [null, undefined, '', 0, '0', 'bad', '1970-01-01T00:00:00Z']) {
     assert.equal(formatDateTime(value), 'No date');
@@ -8,6 +8,19 @@ test('missing, invalid and epoch appointments never display 1970 or count as ove
   }
   assert.equal(appointmentStatus({ next_followup_at: '2020-01-01T00:00:00Z' }), 'overdue');
   assert.equal(appointmentStatus({ is_completed: true, next_followup_at: null }), 'completed');
+});
+test('appointment list includes only scheduled pending upcoming and overdue appointments', () => {
+  const now = Date.parse('2026-12-01T10:00:00Z');
+  assert.equal(scheduledAppointmentStatus({ next_followup_at: '2026-12-01T10:00:01Z' }, now), 'upcoming');
+  assert.equal(scheduledAppointmentStatus({ next_followup_at: '2026-12-01T09:59:59Z' }, now), 'overdue');
+  for (const appointment of [
+    { next_followup_at: '2026-12-01T09:00:00Z', is_completed: true },
+    { next_followup_at: '2026-12-01T09:00:00Z', dismissed_at: '2026-12-01T09:30:00Z' },
+    { next_followup_at: '2026-12-01T09:00:00Z', actionable: false },
+    { next_followup_at: null },
+  ]) {
+    assert.equal(scheduledAppointmentStatus(appointment, now), null);
+  }
 });
 test('LD-04501 timestamp is 7 pm in India in every browser timezone', () => {
   for (const tz of ['UTC', 'America/Los_Angeles', 'Asia/Kolkata']) {
