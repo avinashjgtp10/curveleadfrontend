@@ -46,7 +46,7 @@ export const SIDEBAR_NAV_ITEMS = [
 
 export const SIDEBAR_GROUPS = [
  { label:'Sell', paths:['/dashboard','/leads','/appointments'] },
- { label:'Team', paths:['/staff','/staff/attendance'] },
+ { label:'Staff', paths:['/staff','/staff/attendance'] },
  { label:'Engage', paths:['/whatsapp','/calling','/brochures','/ai-agent'] },
  { label:'Grow', paths:['/ads','/social','/gmb','/coaching','/reports','/revenue'] },
  { label:'Setup', paths:['/automations','/integrations','/billing','/settings','/help'] },
