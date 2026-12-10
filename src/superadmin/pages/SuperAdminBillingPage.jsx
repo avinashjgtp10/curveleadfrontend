@@ -15,15 +15,16 @@ const SuperAdminBillingPage = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([
+    Promise.allSettled([
       superAdminAPI.getBillingSummary(),
       superAdminAPI.getWorkspaceRevenue(),
       superAdminAPI.getPaymentHistory(),
     ]).then(([sRes, rRes, pRes]) => {
-      setSummary(sRes.data.summary);
-      setRevenue(rRes.data.revenue || []);
-      setPayments(pRes.data.payments || []);
-    }).catch(console.error).finally(() => setLoading(false));
+      [sRes, rRes, pRes].forEach(r => { if (r.status === 'rejected') console.error(r.reason); });
+      setSummary(sRes.value?.data?.summary || null);
+      setRevenue(rRes.value?.data?.revenue || []);
+      setPayments(pRes.value?.data?.payments || []);
+    }).finally(() => setLoading(false));
   }, []);
 
   if (loading) return (
@@ -92,7 +93,7 @@ const SuperAdminBillingPage = () => {
                   <td className="px-4 py-3 text-gray-600">{p.workspace || '—'}</td>
                   <td className="px-4 py-3 text-gray-600">{fmtMoney(p.total || p.amount)}</td>
                   <td className="px-4 py-3 capitalize"><StatusBadge status={p.status} /></td>
-                  <td className="px-4 py-3 text-gray-400">{new Date(p.created_at).toLocaleDateString('en-IN')}</td>
+                  <td className="px-4 py-3 text-gray-400">{p.created_at ? new Date(p.created_at).toLocaleDateString('en-IN') : '—'}</td>
                 </tr>
               ))}
               {!payments.length && <tr><td colSpan={5}><EmptyState message="No payments recorded yet." /></td></tr>}
