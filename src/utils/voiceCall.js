@@ -55,6 +55,9 @@ const DENIALS = {
   NO_RATE: 'No calling rate is configured for this destination.',
   DAILY_LIMIT: 'Daily calling limit reached.',
   AGENT_BUSY: 'You already have a call in progress (possibly on another device).',
+  PROVIDER_PAUSED: 'Calling is temporarily unavailable. Please try again later.',
+  PROVIDER_ERROR: 'The calling service is not responding. Please try again in a moment.',
+  VOICE_UNAVAILABLE: 'Calling is not available right now.',
 };
 export const denialMessage = (err) => {
   const d = err?.response?.data;
@@ -73,6 +76,27 @@ export const toMinor = (major) => decimalToUnits(major, 2);                // wa
 export const toMicro = (major) => decimalToUnits(major, 6);                // per-minute rates (millionths)
 export const percentToBps = (pct) => decimalToUnits(pct, 2);               // 15 -> "1500"
 export const microToDisplay = (micro) => (micro == null ? '—' : (Number(micro) / 1e6).toFixed(4));
+
+// What to do about a `telnyx.error` event. The SDK sends { error: { code, name, message, fatal }, recoverable?, callId? };
+// codes are the SDK's own (e.g. 46001 LOGIN_FAILED, 45001 WEBSOCKET_CONNECTION_FAILED). Returns:
+//   { fatal: false }                  the SDK is retrying by itself: keep the call UI as it is
+//   { fatal: true, message, code }    give up: end the attempt and show `message`
+// Login failures are not the agent's network: the provider rejected our credentials (expired token, account suspended
+// for lack of funds, misconfigured connection), so the copy must not tell them to check their connection.
+const SDK_LOGIN = [46001, 46002, 46003];
+const SDK_NETWORK = [45001, 45002, 45003, 45004, 48001, 47001];
+export const sdkErrorInfo = (payload, { online = true } = {}) => {
+  const err = payload?.error ?? payload;
+  const code = Number(err?.code) || null;
+  if (payload?.recoverable === true || err?.fatal === false) return { fatal: false, code };
+  if (SDK_LOGIN.includes(code)) return { fatal: true, code, message: 'Calling is temporarily unavailable. Please try again later or contact your admin.' };
+  if (!online) return { fatal: true, code, message: 'You are offline. Reconnect to the internet and try again.' };
+  if (SDK_NETWORK.includes(code)) return { fatal: true, code, message: 'Could not reach the calling service. Check your network (a VPN or firewall may be blocking calls) and try again.' };
+  return { fatal: true, code, message: 'The call could not be connected. Please try again.' };
+};
+// Never stay on "Connecting…" forever if the SDK neither connects nor reports a fatal error.
+export const CONNECT_TIMEOUT_MS = 30 * 1000;
+export const CONNECT_TIMEOUT_MESSAGE = 'The call could not be connected. Please try again.';
 
 export const CAPACITY_MESSAGE = 'All call lines are busy right now. Please try again in a moment.';
 // Why did the provider end a call that never connected? Telnyx documents a SIP 403 "User channel limit exceeded"

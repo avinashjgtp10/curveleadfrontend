@@ -681,6 +681,7 @@ export const voiceAdminAPI = {
   addNumber: (tenantId, data) => api.post(`/voice/admin/tenants/${tenantId}/numbers`, data),
   updateNumber: (id, data) => api.put(`/voice/admin/numbers/${id}`, data),
   addRate: (data) => api.post('/voice/admin/rates', data),
+  platformBalance: (refresh = false) => api.get('/voice/admin/platform-balance', { params: refresh ? { refresh: 1 } : {} }),
 };
 
 export default api;

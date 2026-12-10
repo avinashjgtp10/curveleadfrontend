@@ -140,6 +140,50 @@ function RoutesCard({ setMsg }) {
   );
 }
 
+// The platform's own Telnyx account balance (what Telnyx bills us), not an organization wallet. Below the blocking level
+// the API refuses new calls for every organization; recharging happens in Telnyx itself.
+const BALANCE_TONE = {
+  ok: ['bg-emerald-50 text-emerald-700', 'Healthy'],
+  low: ['bg-amber-50 text-amber-700', 'Low'],
+  blocked: ['bg-red-50 text-red-700', 'Calls paused'],
+  unknown: ['bg-gray-100 text-gray-600', 'Not checked yet'],
+};
+function PlatformBalanceCard() {
+  const [b, setB] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const load = useCallback(async (refresh) => {
+    setBusy(true); setErr(null);
+    try { setB((await voiceAdminAPI.platformBalance(refresh)).data); } catch (e) { setErr(apiError(e)); } finally { setBusy(false); }
+  }, []);
+  useEffect(() => { load(true); }, [load]);
+  const fmt = (n) => (n == null ? '—' : `${b?.currency || 'USD'} ${Number(n).toFixed(2)}`);
+  const [tone, label] = BALANCE_TONE[b?.level] || BALANCE_TONE.unknown;
+  return (
+    <Card title="Telnyx account balance (platform)">
+      {err && <p className="text-sm text-red-700">{err}</p>}
+      {!b ? <p className="text-sm text-gray-500">{busy ? 'Checking…' : '—'}</p> : <>
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="text-2xl font-bold text-gray-900">{fmt(b.balance)}</span>
+          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${tone}`}>{label}</span>
+          {b.creditLimit > 0 && <span className="text-xs text-gray-500">Credit limit {fmt(b.creditLimit)}, available {fmt(b.availableCredit)}</span>}
+        </div>
+        {b.level === 'blocked' && <p className="text-sm text-red-700">New calls are refused for every organization until the account is recharged.</p>}
+        <p className="text-xs text-gray-500">
+          Super admins are emailed below {fmt(b.thresholds.warn)}; calls pause below {fmt(b.thresholds.block)}{b.thresholds.includeCredit ? ' (judged by available credit)' : ''}.
+          Turn on auto-recharge in Telnyx so this never runs out.
+          {b.checkedAt && <> Last checked {new Date(b.checkedAt).toLocaleString()}.</>}
+        </p>
+        {b.lastError && <p className="text-xs text-amber-700">Last check failed: {b.lastError}</p>}
+      </>}
+      <div className="flex gap-2">
+        <a href={b?.rechargeUrl || 'https://portal.telnyx.com'} target="_blank" rel="noopener noreferrer" className={`${BTN} bg-indigo-600 text-white`}>Recharge in Telnyx</a>
+        <button disabled={busy} onClick={() => load(true)} className={`${BTN} border`}>{busy ? 'Checking…' : 'Check now'}</button>
+      </div>
+    </Card>
+  );
+}
+
 export default function SuperAdminCallingPage() {
   const [tenants, setTenants] = useState([]);
   const [tenantId, setTenantId] = useState('');
@@ -152,6 +196,7 @@ export default function SuperAdminCallingPage() {
     <div className="space-y-5 max-w-5xl">
       <h1 className="text-xl font-bold text-[#141a3d]">Calling</h1>
       {msg && <div role="status" className={`text-sm rounded-xl px-4 py-2 ${msg.error ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'}`}>{msg.error || msg.ok}</div>}
+      <PlatformBalanceCard />
       <RoutesCard setMsg={setMsg} />
       <Card title="Organization setup">
         <select className={INPUT} value={tenantId} onChange={e => { setTenantId(e.target.value); setMsg(null); }}>

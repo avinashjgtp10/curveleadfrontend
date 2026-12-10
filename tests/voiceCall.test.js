@@ -209,3 +209,22 @@ test('the retry queue tolerates garbage in storage', () => {
   assert.deepEqual(parseQueue('["a",3,null,"","c"]'), ['a', 'c']);
   for (const bad of [null, undefined, '', 'nope', '{"a":1}', '5']) assert.deepEqual(parseQueue(bad), []);
 });
+
+test('Telnyx SDK errors: retries are ignored, login failures do not blame the network', async () => {
+  const { sdkErrorInfo } = await import('../src/utils/voiceCall.js');
+  assert.equal(sdkErrorInfo({ error: { code: 47001 }, recoverable: true }).fatal, false);
+  assert.equal(sdkErrorInfo({ error: { code: 45004, fatal: false } }).fatal, false);
+  const login = sdkErrorInfo({ error: { code: 46001, name: 'LOGIN_FAILED', fatal: true } }, { online: true });
+  assert.equal(login.fatal, true); assert.equal(login.code, 46001); assert.doesNotMatch(login.message, /network/i);
+  assert.match(sdkErrorInfo({ error: { code: 46001 } }, { online: false }).message, /temporarily unavailable/); // login wins over offline
+  assert.match(sdkErrorInfo({ error: { code: 45001, fatal: true } }, { online: true }).message, /network/i);
+  assert.match(sdkErrorInfo({ error: { code: 45001 } }, { online: false }).message, /offline/i);
+  const unknown = sdkErrorInfo(undefined);
+  assert.equal(unknown.fatal, true); assert.equal(unknown.code, null);
+});
+
+test('platform-paused and provider errors from the API have their own copy', () => {
+  const r = (code) => denialMessage({ response: { data: { code, error: 'server text' } } });
+  assert.match(r('PROVIDER_PAUSED'), /temporarily unavailable/);
+  assert.match(r('PROVIDER_ERROR'), /not responding/);
+});
