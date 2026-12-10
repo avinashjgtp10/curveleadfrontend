@@ -571,7 +571,11 @@ const LeadsPage = () => {
       }
       setDisplayedSearch(activeSearch);
     } catch (error) {
-      if (!silent && request.isCurrent() && !isRequestCancelled(error)) setLoadError(error.response?.data?.error || 'Could not load leads. Please retry.');
+      if (!silent && request.isCurrent() && !isRequestCancelled(error)) {
+        setLoadError(error.response?.data?.error || 'Could not load leads. Please retry.');
+        // Don't leave the previous filter's rows on screen beside an error: they would look like this filter's results.
+        if (view === 'followups') setFollowups([]); else { setLeads([]); setPagination({ total: 0, pages: 1 }); }
+      }
     } finally { if (request.isCurrent()) setLoading(false); }
   };
 
