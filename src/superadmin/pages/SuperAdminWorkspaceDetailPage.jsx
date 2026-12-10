@@ -22,18 +22,21 @@ const SuperAdminWorkspaceDetailPage = () => {
 
   useEffect(() => {
     setLoading(true);
-    Promise.all([
+    // allSettled: a failing secondary request must not make the whole organization look missing.
+    Promise.allSettled([
       superAdminAPI.getTenants(),
       superAdminAPI.getUsers(),
       superAdminAPI.getLeads({ tenant_id: id, limit: 50 }),
       superAdminAPI.getPaymentHistory(),
     ]).then(([tRes, uRes, lRes, pRes]) => {
-      const w = (tRes.data.tenants || []).find(t => String(t.id) === String(id));
+      [tRes, uRes, lRes, pRes].forEach(r => { if (r.status === 'rejected') console.error(r.reason); });
+      const w = (tRes.value?.data?.tenants || []).find(t => String(t.id) === String(id));
       setWorkspace(w || null);
-      setTeam((uRes.data.users || []).filter(u => String(u.tenant_id) === String(id)));
-      setLeads(lRes.data.leads || []);
-      setPayments((pRes.data.payments || []).filter(p => w && p.workspace === w.name));
-    }).catch(console.error).finally(() => setLoading(false));
+      setTeam((uRes.value?.data?.users || []).filter(u => String(u.tenant_id) === String(id)));
+      setLeads(lRes.value?.data?.leads || []);
+      // Prefer the tenant id; fall back to the name only when the payment row has no id.
+      setPayments((pRes.value?.data?.payments || []).filter(p => w && (p.tenant_id != null ? String(p.tenant_id) === String(w.id) : p.workspace === w.name)));
+    }).finally(() => setLoading(false));
   }, [id]);
 
   useEffect(() => {
