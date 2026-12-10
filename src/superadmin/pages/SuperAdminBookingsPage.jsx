@@ -7,10 +7,25 @@ import Pagination from '../components/ui/Pagination';
 import StatusBadge from '../components/StatusBadge';
 import EmptyState from '../../components/ui/EmptyState';
 import { superAdminAPI } from '../../services/api';
+import { formatDateTime } from '../../utils/dateTime';
+
+// Pending bookings are split into Overdue / Upcoming by their scheduled time.
+const bookingDate = (b) => {
+  const raw = b.scheduled_at || b.next_followup_at;
+  const d = raw ? new Date(raw) : null;
+  return d && !Number.isNaN(d.getTime()) && d.getTime() > 0 ? d : null;
+};
+const bookingStatus = (b) => {
+  const s = String(b.status || '').toLowerCase();
+  if (s !== 'pending') return b.status;
+  const d = bookingDate(b);
+  if (!d) return 'Pending';
+  return d.getTime() < Date.now() ? 'Overdue' : 'Upcoming';
+};
 
 const PAGE_SIZE = 20;
 const TYPE_OPTIONS = ['call', 'whatsapp', 'visit', 'email', 'demo'];
-const STATUS_OPTIONS = ['Pending', 'Completed', 'Canceled'];
+const STATUS_OPTIONS = ['Upcoming', 'Overdue', 'Completed', 'Canceled'];
 
 const SuperAdminBookingsPage = () => {
   const [bookings, setBookings] = useState([]);
@@ -36,10 +51,10 @@ const SuperAdminBookingsPage = () => {
       ...(search.trim() ? { search: search.trim() } : {}),
       ...(tenant ? { tenant_id: tenant.id } : {}),
       ...(typeFilter !== 'All Types' ? { type: typeFilter } : {}),
-      ...(statusFilter !== 'All Status' ? { status: statusFilter } : {}),
+      ...(statusFilter !== 'All Status' ? { status: ['Upcoming', 'Overdue'].includes(statusFilter) ? 'Pending' : statusFilter } : {}),
     };
     superAdminAPI.getBookings(params)
-      .then(({ data }) => { setBookings(data.bookings || []); setTotal(data.total || 0); setUnavailable(false); })
+      .then(({ data }) => { setBookings((data.bookings || []).filter(b => !['Upcoming', 'Overdue'].includes(statusFilter) || bookingStatus(b) === statusFilter)); setTotal(data.total || 0); setUnavailable(false); })
       .catch((e) => { if (e.response?.status === 404) setUnavailable(true); else console.error(e); })
       .finally(() => setLoading(false));
   }, [page, search, tenantFilter, typeFilter, statusFilter, tenants]);
@@ -96,8 +111,8 @@ const SuperAdminBookingsPage = () => {
                   <td className="px-4 py-3 font-medium text-gray-800">{b.lead_name}</td>
                   <td className="px-4 py-3 text-gray-500">{b.lead_phone}</td>
                   <td className="px-4 py-3 text-gray-500 capitalize">{b.type}</td>
-                  <td className="px-4 py-3 text-gray-400">{new Date(b.scheduled_at).toLocaleString('en-IN')}</td>
-                  <td className="px-4 py-3"><StatusBadge status={b.status} /></td>
+                  <td className="px-4 py-3 text-gray-400">{bookingDate(b) ? formatDateTime(bookingDate(b)) : 'Not scheduled'}</td>
+                  <td className="px-4 py-3"><StatusBadge status={bookingStatus(b)} /></td>
                   <td className="px-4 py-3 text-gray-500">{b.assigned_to_name || '—'}</td>
                   <td className="px-4 py-3 text-gray-500">{b.tenant_name}</td>
                 </tr>
