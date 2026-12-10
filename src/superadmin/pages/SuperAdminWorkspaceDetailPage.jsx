@@ -5,7 +5,7 @@ import StatusBadge from '../components/StatusBadge';
 import EmptyState from '../../components/ui/EmptyState';
 import { superAdminAPI } from '../../services/api';
 
-const TABS = ['Overview', 'Team Members', 'Leads', 'Subscription', 'Payment History', 'Activity Logs'];
+const TABS = ['Overview', 'Team Members', 'Leads', 'Subscription', 'Activity Logs'];
 
 const SuperAdminWorkspaceDetailPage = () => {
   const { id } = useParams();
@@ -15,7 +15,6 @@ const SuperAdminWorkspaceDetailPage = () => {
   const [workspace, setWorkspace] = useState(null);
   const [team, setTeam] = useState([]);
   const [leads, setLeads] = useState([]);
-  const [payments, setPayments] = useState([]);
   const [logs, setLogs] = useState([]);
   const [activityLogsLoading, setActivityLogsLoading] = useState(true);
   const [activityLogsError, setActivityLogsError] = useState('');
@@ -27,15 +26,12 @@ const SuperAdminWorkspaceDetailPage = () => {
       superAdminAPI.getTenants(),
       superAdminAPI.getUsers(),
       superAdminAPI.getLeads({ tenant_id: id, limit: 50 }),
-      superAdminAPI.getPaymentHistory(),
-    ]).then(([tRes, uRes, lRes, pRes]) => {
-      [tRes, uRes, lRes, pRes].forEach(r => { if (r.status === 'rejected') console.error(r.reason); });
+    ]).then(([tRes, uRes, lRes]) => {
+      [tRes, uRes, lRes].forEach(r => { if (r.status === 'rejected') console.error(r.reason); });
       const w = (tRes.value?.data?.tenants || []).find(t => String(t.id) === String(id));
       setWorkspace(w || null);
       setTeam((uRes.value?.data?.users || []).filter(u => String(u.tenant_id) === String(id)));
       setLeads(lRes.value?.data?.leads || []);
-      // Prefer the tenant id; fall back to the name only when the payment row has no id.
-      setPayments((pRes.value?.data?.payments || []).filter(p => w && (p.tenant_id != null ? String(p.tenant_id) === String(w.id) : p.workspace === w.name)));
     }).finally(() => setLoading(false));
   }, [id]);
 
@@ -189,30 +185,6 @@ const SuperAdminWorkspaceDetailPage = () => {
             <div className="flex justify-between"><dt className="text-gray-500">Status</dt><dd><StatusBadge status={workspace.subscription_status} /></dd></div>
             <div className="flex justify-between"><dt className="text-gray-500">Team Members</dt><dd className="font-medium text-gray-800">{workspace.user_count}</dd></div>
           </dl>
-        </div>
-      )}
-
-      {tab === 'Payment History' && (
-        <div className="bg-white rounded-2xl border overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-[11px] text-gray-400 uppercase border-b">
-              <th className="text-left px-4 py-3 font-semibold">Invoice</th>
-              <th className="text-left px-4 py-3 font-semibold">Amount</th>
-              <th className="text-left px-4 py-3 font-semibold">Status</th>
-              <th className="text-left px-4 py-3 font-semibold">Date</th>
-            </tr></thead>
-            <tbody>
-              {payments.map(p => (
-                <tr key={p.id} className="border-b last:border-0">
-                  <td className="px-4 py-3 font-medium text-gray-800 font-mono text-xs">{p.id}</td>
-                  <td className="px-4 py-3 text-gray-500">₹{Number(p.total || p.amount || 0).toLocaleString('en-IN')}</td>
-                  <td className="px-4 py-3 capitalize"><StatusBadge status={p.status} /></td>
-                  <td className="px-4 py-3 text-gray-400">{new Date(p.created_at).toLocaleDateString('en-IN')}</td>
-                </tr>
-              ))}
-              {!payments.length && <tr><td colSpan={4}><EmptyState message="No payments recorded yet." /></td></tr>}
-            </tbody>
-          </table>
         </div>
       )}
 
