@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, X, Download, Clock, Trophy, PhoneCall, PhoneIncoming, PhoneMissed, BarChart3, Wallet as WalletIcon, Globe2, History as HistoryIcon, Filter } from 'lucide-react';
+import { RotateCcw, X, Download, Clock, Trophy, PhoneCall, PhoneIncoming, PhoneMissed, BarChart3, Wallet as WalletIcon, Globe2, History as HistoryIcon, Filter, Plus, Lock, Receipt, Undo2, Phone, BadgeCheck, Hourglass } from 'lucide-react';
 import LeadDetailPage from './LeadDetailPage';
 import { voiceAPI } from '../services/api';
 import { loadRazorpay } from '../utils/razorpay';
@@ -91,10 +91,11 @@ const History = ({ isAdmin }) => {
 
   return <Async s={{ ...s, data: s.data && all.length ? all : (s.data ? [] : null) }} empty="No calls yet. Open a lead and tap Call.">{() => (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Tile icon={PhoneCall} tint="bg-indigo-50 text-indigo-600" label="Calls" value={stats.total} sub={filtered ? 'matching your filters' : `latest ${all.length}`} />
-        <Tile icon={PhoneIncoming} tint="bg-green-50 text-green-600" label="Connected" value={stats.connected} sub={stats.total ? `${Math.round((stats.connected / stats.total) * 100)}% of calls` : undefined} />
-        <Tile icon={PhoneMissed} tint="bg-red-50 text-red-500" label="Not connected" value={stats.missed} sub={retryable.length ? `${retryable.length} can be retried` : undefined} />
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold"><PhoneCall size={14} /> {stats.total} calls</span>
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-green-50 text-green-700 font-semibold"><PhoneIncoming size={14} /> {stats.connected} connected{stats.total ? ` · ${Math.round((stats.connected / stats.total) * 100)}%` : ''}</span>
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-red-50 text-red-600 font-semibold"><PhoneMissed size={14} /> {stats.missed} not connected</span>
+        {filtered && <span className="text-xs text-gray-400">matching your filters</span>}
       </div>
       <div className="flex flex-wrap items-end gap-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-3" role="group" aria-label="Filter calls">
         <Filter size={15} className="text-gray-400 mb-2.5 mr-1" aria-hidden="true" />
@@ -300,54 +301,112 @@ const Recharge = ({ currency, onDone }) => {
   };
 
   return (
-    <div className="bg-white border rounded-xl p-4 max-w-md space-y-3">
-      <p className="text-sm font-semibold">Recharge wallet ({currency})</p>
-      <div className="flex flex-wrap gap-2">{PRESETS.map(p => (
-        <button key={p} onClick={() => setAmount(p)} aria-pressed={amount === p}
-          className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${amount === p ? 'bg-brand-600 text-white border-brand-600' : 'bg-white text-gray-700 border-gray-300'}`}>{p}</button>))}</div>
-      <input value={amount} onChange={e => setAmount(e.target.value)} inputMode="decimal" aria-label="Amount"
-        className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-300" />
-      <button onClick={pay} disabled={busy || !minor} className="h-9 px-4 rounded-lg bg-brand-600 text-white text-sm font-semibold disabled:opacity-50">
-        {busy ? 'Waiting for payment…' : `Pay ${minor ? formatMinor(minor, currency, { convert: false }) : ''}`}</button>
+    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-4">
+      <div>
+        <p className="text-sm font-semibold text-gray-900">Add money</p>
+        <p className="text-xs text-gray-500">Pick an amount or type your own ({currency}).</p>
+      </div>
+      <div className="grid grid-cols-4 gap-2">{PRESETS.map(p => (
+        <button key={p} type="button" onClick={() => setAmount(p)} aria-pressed={amount === p}
+          className={`py-2 rounded-xl text-sm font-semibold border transition-colors ${amount === p ? 'bg-brand-50 text-brand-700 border-brand-500' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'}`}>{p}</button>))}</div>
+      <input value={amount} onChange={e => setAmount(e.target.value)} inputMode="decimal" aria-label="Amount" placeholder="Custom amount"
+        className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-300" />
+      <button type="button" onClick={pay} disabled={busy || !minor} className="w-full h-10 rounded-xl bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 disabled:opacity-50 flex items-center justify-center gap-1.5">
+        <Plus size={15} /> {busy ? 'Waiting for payment…' : `Pay ${minor ? formatMinor(minor, currency, { convert: false }) : ''}`}</button>
     </div>
   );
 };
 
+const TXN = {
+  topup:   { label: 'Money added',     icon: Plus,    tint: 'bg-green-50 text-green-600', sign: '+', amt: 'text-green-600' },
+  debit:   { label: 'Call charge',     icon: PhoneCall, tint: 'bg-red-50 text-red-500',   sign: '\u2212', amt: 'text-gray-900' },
+  reserve: { label: 'Held for a call', icon: Lock,    tint: 'bg-amber-50 text-amber-600', sign: '', amt: 'text-gray-400' },
+  release: { label: 'Hold released',   icon: Undo2,   tint: 'bg-gray-100 text-gray-500',  sign: '', amt: 'text-gray-400' },
+};
+
 const WalletTab = ({ isAdmin, onWalletChange }) => {
   const [n, setN] = useState(0);
+  const [all, setAll] = useState(false);
   const w = useLoad(() => voiceAPI.wallet(), [n]);
   const t = useLoad(() => voiceAPI.walletTransactions({ limit: 50 }), [n]);
   return (
-    <div className="space-y-4">
-      <Async s={w} empty="No calling wallet yet. Contact support to enable calling.">{(x) => (
-        <>
-          <div className="grid grid-cols-2 gap-3 max-w-md">
-            <div className="bg-white border rounded-xl p-4"><p className="text-xs text-gray-500">Available</p><p className="text-xl font-bold">{formatMinor(x.available_balance, x.currency)}</p></div>
-            <div className="bg-white border rounded-xl p-4"><p className="text-xs text-gray-500">Reserved for calls</p><p className="text-xl font-bold">{formatMinor(x.reserved_balance, x.currency)}</p></div>
-          </div>
-          {isAdmin && <Recharge currency={x.currency} onDone={() => { setN(v => v + 1); onWalletChange?.(); }} />}
-        </>)}</Async>
-      <Async s={t} empty="No wallet activity yet.">{(rows) => (
-        <Table head={['When', 'Type', 'Amount']}>{rows.map(r => (
-          <tr key={r.id}><td className="px-3 py-2 whitespace-nowrap">{fmt(r.created_at)}</td><td className="px-3 py-2 capitalize">{r.transaction_type}</td><td className="px-3 py-2">{formatMinor(r.amount, r.currency)}</td></tr>))}</Table>)}</Async>
+    <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
+      <div className="lg:col-span-2 space-y-4">
+        <Async s={w} empty="No calling wallet yet. Contact support to enable calling.">{(x) => (
+          <>
+            <div className="rounded-2xl bg-gradient-to-br from-brand-600 to-indigo-700 text-white p-5 shadow-sm">
+              <p className="text-xs text-white/70 flex items-center gap-1.5"><WalletIcon size={14} /> Available balance</p>
+              <p className="text-3xl font-bold mt-1">{formatMinor(x.available_balance, x.currency)}</p>
+              {Number(x.reserved_balance) > 0 && <p className="text-xs text-white/80 mt-2 flex items-center gap-1.5"><Lock size={12} /> {formatMinor(x.reserved_balance, x.currency)} held for calls in progress</p>}
+            </div>
+            {isAdmin && <Recharge currency={x.currency} onDone={() => { setN(v => v + 1); onWalletChange?.(); }} />}
+          </>)}</Async>
+      </div>
+      <div className="lg:col-span-3 bg-white rounded-2xl border border-gray-100 shadow-sm">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+          <p className="text-sm font-semibold text-gray-900 flex items-center gap-2"><Receipt size={15} className="text-gray-400" /> Activity</p>
+          <label className="text-xs text-gray-500 flex items-center gap-1.5"><input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} /> Show holds</label>
+        </div>
+        <Async s={t} empty="No wallet activity yet.">{(rows) => {
+          // Holds and releases come in pairs around every call, so they are hidden unless asked for.
+          const list = rows.filter(r => all || r.transaction_type === 'topup' || r.transaction_type === 'debit');
+          if (!list.length) return <p className="px-5 py-8 text-center text-sm text-gray-500">No payments or call charges yet.</p>;
+          return (
+            <ul className="divide-y divide-gray-50">{list.map(r => {
+              const m = TXN[r.transaction_type] || { label: r.transaction_type, icon: Receipt, tint: 'bg-gray-100 text-gray-500', sign: '', amt: 'text-gray-700' };
+              const Icon = m.icon;
+              return (
+                <li key={r.id} className="flex items-center gap-3 px-5 py-3">
+                  <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${m.tint}`}><Icon size={16} /></span>
+                  <span className="flex-1 min-w-0"><span className="block text-sm font-medium text-gray-800">{m.label}</span><span className="block text-xs text-gray-400">{fmt(r.created_at)}</span></span>
+                  <span className={`text-sm font-semibold ${m.amt}`}>{m.sign}{formatMinor(r.amount, r.currency)}</span>
+                </li>);
+            })}</ul>);
+        }}</Async>
+      </div>
     </div>
   );
 };
+
+const countryName = (code) => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(String(code).toUpperCase()) || code; } catch { return code; } };
+const flag = (code) => (/^[A-Za-z]{2}$/.test(code || '') ? String.fromCodePoint(...[...code.toUpperCase()].map(ch => 127397 + ch.charCodeAt(0))) : '\u{1F310}');
 
 const NumbersRates = () => {
   const n = useLoad(() => voiceAPI.numbers());
   const r = useLoad(() => voiceAPI.rates());
   return (
-    <div className="space-y-6">
-      <section><h3 className="text-sm font-bold mb-2">Authorized caller IDs</h3>
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <section className="bg-white rounded-2xl border border-gray-100 shadow-sm">
+        <div className="px-5 py-4 border-b border-gray-100">
+          <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2"><Phone size={15} className="text-gray-400" /> Caller IDs</h3>
+          <p className="text-xs text-gray-500 mt-0.5">Numbers your leads see when you call. Added and verified by CurveLead support.</p>
+        </div>
         <Async s={n} empty="No caller IDs yet. Caller IDs are added and verified by CurveLead support.">{(rows) => (
-          <Table head={['Number', 'Country', 'Status']}>{rows.map(x => (
-            <tr key={x.id}><td className="px-3 py-2">{x.phone_number_e164}</td><td className="px-3 py-2">{x.country_code}</td><td className="px-3 py-2 capitalize">{x.verification_status}</td></tr>))}</Table>)}</Async></section>
-      <section><h3 className="text-sm font-bold mb-2">Countries &amp; rates</h3>
+          <ul className="divide-y divide-gray-50">{rows.map(x => {
+            const ok = String(x.verification_status).toLowerCase() === 'verified';
+            return (
+              <li key={x.id} className="flex items-center gap-3 px-5 py-3">
+                <span className="text-xl" aria-hidden="true">{flag(x.country_code)}</span>
+                <span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-gray-900">{x.phone_number_e164}</span><span className="block text-xs text-gray-500">{countryName(x.country_code)}</span></span>
+                <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold capitalize ${ok ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'}`}>
+                  {ok ? <BadgeCheck size={12} /> : <Hourglass size={12} />} {x.verification_status}</span>
+              </li>);
+          })}</ul>)}</Async>
+      </section>
+      <section className="bg-white rounded-2xl border border-gray-100 shadow-sm">
+        <div className="px-5 py-4 border-b border-gray-100">
+          <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2"><Globe2 size={15} className="text-gray-400" /> Countries &amp; rates</h3>
+          <p className="text-xs text-gray-500 mt-0.5">What a call costs per minute, by destination.</p>
+        </div>
         <Async s={r} empty="No routes are enabled for your workspace yet. Countries are enabled after provider and compliance review.">{(rows) => (
-          <Table head={['Country', 'Prefix', 'Type', 'Rate', 'Billed in']}>{rows.map((x, i) => (
-            <tr key={i}><td className="px-3 py-2">{x.destination_country}</td><td className="px-3 py-2">+{x.destination_prefix}</td><td className="px-3 py-2 capitalize">{x.call_type}</td>
-              <td className="px-3 py-2">{x.display}</td><td className="px-3 py-2">{x.billing_increment_seconds}s</td></tr>))}</Table>)}</Async></section>
+          <ul className="divide-y divide-gray-50">{rows.map((x, i) => (
+            <li key={i} className="flex items-center gap-3 px-5 py-3">
+              <span className="text-xl" aria-hidden="true">{flag(x.destination_country)}</span>
+              <span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-gray-900">{countryName(x.destination_country)} <span className="font-normal text-gray-400">+{x.destination_prefix}</span></span>
+                <span className="block text-xs text-gray-500 capitalize">{x.call_type === 'any' ? 'All numbers' : x.call_type} · billed every {x.billing_increment_seconds}s</span></span>
+              <span className="text-sm font-bold text-gray-900 whitespace-nowrap">{String(x.display).replace(/(\.\d*?)0+(?=\/|$)/, '$1').replace(/\.(?=\/|$)/, '')}</span>
+            </li>))}</ul>)}</Async>
+      </section>
     </div>
   );
 };
