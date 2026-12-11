@@ -10,6 +10,9 @@ import { unknownVariables, fillExamples } from '../../utils/leadVariables';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MAX_LEN = 1000;
+// Pre-filled when a message is switched on while empty, so there is always something sensible to edit.
+const DEFAULT_AWAY = "Hi {{name}}, thanks for your message! We're closed right now and will reply as soon as we open.";
+const DEFAULT_WELCOME = "Hi {{name}}, thanks for your interest! We'll be in touch shortly.";
 
 // One card per automation: icon, title, and the on/off switch in the header so the state is obvious.
 const Section = ({ icon: Icon, tint, title, subtitle, checked, onToggle, children }) => (
@@ -36,14 +39,15 @@ const Note = ({ tone = 'amber', children }) => (
   </p>
 );
 
-const MessageBox = ({ id, label, value, onChange, placeholder }) => (
+const MessageBox = ({ id, label, value, onChange, placeholder, error }) => (
   <div>
     <div className="flex items-center justify-between mb-1">
       <label htmlFor={id} className="text-xs font-medium text-gray-600">{label}</label>
       <span className="text-[11px] text-gray-400">{value.length}/{MAX_LEN}</span>
     </div>
     <textarea id={id} value={value} onChange={e => onChange(e.target.value)} rows={3} maxLength={MAX_LEN} placeholder={placeholder}
-      className="w-full px-3 py-2 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-400" />
+      className={`w-full px-3 py-2 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 ${error ? 'border-red-300' : ''}`} />
+    {error && <p role="alert" className="text-xs text-red-600 mt-1">{error}</p>}
     <UnknownVariables items={unknownVariables(value)} />
     {value.trim() && (
       <div className="mt-2 rounded-xl bg-[#e7efe3] p-3">
@@ -89,13 +93,13 @@ const AutoMessagesTab = () => {
 
   // Errors block Save; warnings are only shown.
   const { errors, welcomeWarning } = useMemo(() => {
-    const errors = []; let welcomeWarning = '';
+    const errors = {}; let welcomeWarning = '';
     if (!f) return { errors, welcomeWarning };
     const h = f.business_hours;
     if (f.away_enabled) {
-      if (!f.away_message.trim()) errors.push('Write the away message, or turn the away reply off.');
-      if (h.start === h.end) errors.push('Opening and closing time are the same. Pick different times.');
-      if (!h.days.length) errors.push('Pick at least one business day.');
+      if (!f.away_message.trim()) errors.message = 'Write the away message, or turn the away reply off.';
+      if (h.start === h.end) errors.hours = 'Opening and closing time are the same. Pick different times.';
+      if (!h.days.length) errors.days = 'Pick at least one business day.';
     }
     if (f.welcome_enabled && !f.welcome_template_name) {
       welcomeWarning = f.welcome_message.trim()
@@ -125,13 +129,14 @@ const AutoMessagesTab = () => {
   };
 
   const h = f.business_hours;
+  const errorCount = Object.keys(errors).length;
 
   return (
-    <div className="space-y-4 pb-20">
+    <div className="space-y-4 pb-28">
       <WelcomeStatusCard where="auto" refreshKey={savedAt} compact />
 
       <Section icon={Hand} tint="bg-green-50 text-green-600" title="Welcome message"
-        subtitle="Greets every new lead right after they’re created." checked={f.welcome_enabled} onToggle={v => setF({ ...f, welcome_enabled: v })}>
+        subtitle="Greets every new lead right after they’re created." checked={f.welcome_enabled} onToggle={v => setF(prev => ({ ...prev, welcome_enabled: v, welcome_message: v && !prev.welcome_message.trim() && !prev.welcome_template_name ? DEFAULT_WELCOME : prev.welcome_message }))}>
         <div className="pt-3">
           <TemplatePicker id="welcome-template" label="Approved template" templates={templates || []} loading={templates === null}
             value={f.welcome_template_name || ''} onChange={v => setF({ ...f, welcome_template_name: v })} purpose="welcome"
@@ -150,9 +155,9 @@ const AutoMessagesTab = () => {
       </Section>
 
       <Section icon={Moon} tint="bg-indigo-50 text-indigo-600" title="Away message"
-        subtitle="Replies for you when a lead writes while you’re closed." checked={f.away_enabled} onToggle={v => setF({ ...f, away_enabled: v })}>
+        subtitle="Replies for you when a lead writes while you’re closed." checked={f.away_enabled} onToggle={v => setF(prev => ({ ...prev, away_enabled: v, away_message: v && !prev.away_message.trim() ? DEFAULT_AWAY : prev.away_message }))}>
         <div className="pt-3">
-          <MessageBox id="away-text" label="Message" value={f.away_message} onChange={v => setF({ ...f, away_message: v })}
+          <MessageBox id="away-text" label="Message" value={f.away_message} onChange={v => setF({ ...f, away_message: v })} error={errors.message}
             placeholder="Hi {{name}}, we're closed right now. We'll reply first thing when we open at 10am." />
         </div>
 
@@ -163,6 +168,7 @@ const AutoMessagesTab = () => {
             <span className="text-xs text-gray-400">to</span>
             <input type="time" aria-label="Closes at" value={h.end} onChange={e => setHours({ end: e.target.value })} className="px-2 py-1.5 border rounded-lg text-sm" />
           </div>
+          {errors.hours && <p role="alert" className="text-xs text-red-600 mt-1.5">{errors.hours}</p>}
           <div className="flex flex-wrap gap-1.5 mt-3" role="group" aria-label="Business days">
             {DAYS.map((d, i) => {
               const on = h.days.includes(i);
@@ -174,18 +180,18 @@ const AutoMessagesTab = () => {
               );
             })}
           </div>
+          {errors.days && <p role="alert" className="text-xs text-red-600 mt-1.5">{errors.days}</p>}
           <p className="text-[11px] text-gray-400 mt-2">Sent at most once every 12 hours per lead. If AI auto-reply is on, this goes out instead of the AI reply.</p>
         </div>
-        {errors.map(m => <Note key={m} tone="red">{m}</Note>)}
       </Section>
 
       {dirty && (
         <div className="sticky bottom-3 z-10 flex items-center justify-between gap-3 bg-white/95 backdrop-blur border border-gray-200 rounded-2xl shadow-lg px-4 py-3">
-          <span className="text-xs text-amber-700">{errors.length ? 'Fix the issue above to save' : 'Unsaved changes'}</span>
+          <span className="text-xs text-amber-700">{errorCount ? 'Fix the highlighted issue to save' : 'Unsaved changes'}</span>
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => setF(JSON.parse(baseline.current))} disabled={saving}
               className="px-3.5 py-2 rounded-lg text-sm font-medium text-gray-600 border hover:bg-gray-50 disabled:opacity-50">Discard</button>
-            <button type="button" onClick={save} disabled={saving || errors.length > 0}
+            <button type="button" onClick={save} disabled={saving || errorCount > 0}
               className="px-5 py-2 bg-brand-600 text-white rounded-lg text-sm font-semibold hover:bg-brand-700 disabled:opacity-50">
               {saving ? 'Saving…' : 'Save'}
             </button>
