@@ -32,6 +32,14 @@ const AiAutoReplyTab = () => {
 
   useEffect(() => { if (data) { setEnabled(data.enabled); setK(data.knowledge || {}); setShareFiles(data.share_files || {}); } }, [data]);
 
+  // The on/off switch sits apart from the Save button below, so it saves itself (and flips back if that fails).
+  const toggleEnabled = async (next) => {
+    const previous = enabled;
+    setEnabled(next);
+    try { await whatsappAPI.hubSaveAiKnowledge({ enabled: next }); toast.success(next ? 'AI auto-reply is on.' : 'AI auto-reply is off.'); }
+    catch (e) { setEnabled(previous); toast.error(e.response?.data?.error || 'Failed to update AI auto-reply'); }
+  };
+
   const uploadShareFile = async (action, file) => {
     setUploadingAction(action);
     try {
@@ -46,7 +54,7 @@ const AiAutoReplyTab = () => {
     try {
       const { data: res } = await whatsappAPI.hubRemoveAiShareFile(action);
       setShareFiles(res.share_files);
-    } catch (e) { toast.error('Failed to remove file'); }
+    } catch (e) { toast.error(e.response?.data?.error || 'Failed to remove file'); }
   };
 
   if (loading && !data) return <Loading />;
@@ -64,7 +72,7 @@ const AiAutoReplyTab = () => {
   return (
     <div className="space-y-4">
       <Card>
-        <Toggle checked={enabled} onChange={setEnabled} label="AI auto-reply on WhatsApp"
+        <Toggle checked={enabled} onChange={toggleEnabled} label="AI auto-reply on WhatsApp"
           hint="When on, the AI answers incoming messages from leads, qualifies them, and hands off to your team when it isn't sure. A human reply from the inbox pauses it for that lead. This is the same switch and knowledge as the AI Agent page." />
       </Card>
 

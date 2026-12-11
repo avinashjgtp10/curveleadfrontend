@@ -70,7 +70,17 @@ const AutoMessagesTab = () => {
   const optins = useLoad(() => whatsappAPI.hubOptIns());
   const baseline = useRef('');
 
-  useEffect(() => { if (data) { setF(data); baseline.current = JSON.stringify(data); } }, [data]);
+  // Older saves can miss fields (e.g. business-hours days); fill the gaps so the form never crashes on them.
+  useEffect(() => {
+    if (!data) return;
+    const hours = data.business_hours || {};
+    const normalised = {
+      ...data,
+      welcome_message: data.welcome_message || '', welcome_template_name: data.welcome_template_name || '', away_message: data.away_message || '',
+      business_hours: { start: '10:00', end: '19:00', days: [1, 2, 3, 4, 5, 6], ...hours, days: Array.isArray(hours.days) ? hours.days : [1, 2, 3, 4, 5, 6] },
+    };
+    setF(normalised); baseline.current = JSON.stringify(normalised);
+  }, [data]);
   useEffect(() => {
     whatsappAPI.getSendableTemplates().then(({ data: t }) => setTemplates(t.templates || [])).catch(() => setTemplates([]));
   }, []);
