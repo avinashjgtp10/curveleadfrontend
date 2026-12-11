@@ -328,7 +328,7 @@ const WalletTab = ({ isAdmin, onWalletChange }) => {
   const [n, setN] = useState(0);
   const [all, setAll] = useState(false);
   const w = useLoad(() => voiceAPI.wallet(), [n]);
-  const t = useLoad(() => voiceAPI.walletTransactions({ limit: 50 }), [n]);
+  const t = useLoad(() => voiceAPI.walletTransactions({ limit: 200 }), [n]) // each call adds a hold and a release row, so ask for the maximum or payments scroll off;
   return (
     <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
       <div className="lg:col-span-2 space-y-4">
