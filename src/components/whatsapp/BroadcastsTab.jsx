@@ -39,6 +39,7 @@ const BroadcastsTab = () => {
           Scheduled broadcasts are temporarily unavailable while we finish an update. Sending now still works.
         </ErrorBox>
       )}
+      {scheduled.error && <ErrorBox>Could not load scheduled broadcasts. <button type="button" onClick={scheduled.reload} className="underline">Try again</button></ErrorBox>}
       {scheduled.data?.scheduled?.length > 0 && (
         <Card title="Scheduled">
           <div className="space-y-2">
