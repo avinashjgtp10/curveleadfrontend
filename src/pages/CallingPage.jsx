@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, X } from 'lucide-react';
+import { RotateCcw, X, Download, Clock, Trophy, PhoneCall, PhoneIncoming, PhoneMissed, BarChart3, Wallet as WalletIcon, Globe2, History as HistoryIcon, Filter } from 'lucide-react';
 import LeadDetailPage from './LeadDetailPage';
 import { voiceAPI } from '../services/api';
 import { loadRazorpay } from '../utils/razorpay';
@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { formatDateTime, toDateTimeInput } from '../utils/dateTime.js';
 import { formatLeadTime, formatLeadClock, leadZone } from '../utils/leadTime.js';
 import useStaffNames from '../hooks/useStaffNames';
-import { formatMinor, toMinor, callResult, durationText, chargeText, outcomeLabel, filterCalls, latestCallByLead, retryableLeadIds, OUTCOME_OPTIONS, STATUS_FILTERS } from '../utils/voiceCall';
+import { formatMinor, formatDuration, toMinor, callResult, durationText, chargeText, outcomeLabel, filterCalls, latestCallByLead, retryableLeadIds, OUTCOME_OPTIONS, STATUS_FILTERS } from '../utils/voiceCall';
 
 const TONE_CLS = { ok: 'bg-green-50 text-green-700', bad: 'bg-red-50 text-red-700', warn: 'bg-amber-50 text-amber-800', live: 'bg-blue-50 text-blue-700', muted: 'bg-gray-100 text-gray-600' };
 const fmt = (d) => (d ? formatDateTime(d, undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—');
@@ -33,12 +33,28 @@ const Async = ({ s, empty, children }) => {
   return children(s.data);
 };
 const Table = ({ head, children }) => (
-  <div className="overflow-x-auto bg-white border rounded-xl"><table className="w-full text-sm">
-    <thead className="bg-gray-50 text-xs text-gray-500 text-left"><tr>{head.map(h => <th key={h} className="px-3 py-2 font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
-    <tbody className="divide-y">{children}</tbody></table></div>
+  <div className="overflow-x-auto bg-white border border-gray-100 shadow-sm rounded-2xl"><table className="w-full text-sm">
+    <thead className="bg-gray-50/80 text-[11px] uppercase tracking-wide text-gray-500 text-left"><tr>{head.map((h, i) => <th key={`${h}${i}`} className="px-3 py-2.5 font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
+    <tbody className="divide-y divide-gray-100">{children}</tbody></table></div>
 );
 
-const SELECT = 'px-2.5 py-1.5 border rounded-lg text-sm bg-white';
+const SELECT = 'px-2.5 py-1.5 border rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-300';
+
+const Tile = ({ icon: Icon, tint, label, value, sub }) => (
+  <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center gap-3">
+    <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tint}`}><Icon size={18} /></span>
+    <div className="min-w-0">
+      <p className="text-xs text-gray-500">{label}</p>
+      <p className="text-2xl font-bold text-gray-900 leading-tight">{value}</p>
+      {sub && <p className="text-[11px] text-gray-400">{sub}</p>}
+    </div>
+  </div>
+);
+const Avatar = ({ name }) => (
+  <span className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 text-xs font-semibold flex items-center justify-center shrink-0" aria-hidden="true">
+    {(String(name || '?').trim()[0] || '?').toUpperCase()}
+  </span>
+);
 const EMPTY_FILTERS = { agent: '', status: '', outcome: '', from: '', to: '' };
 
 const History = ({ isAdmin }) => {
@@ -70,10 +86,18 @@ const History = ({ isAdmin }) => {
   };
   const toggle = (id) => setPicked(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const filtered = JSON.stringify(f) !== JSON.stringify(EMPTY_FILTERS);
+  const connectedCount = rows.filter(c => callResult(c).connected).length;
+  const stats = { total: rows.length, connected: connectedCount, missed: rows.length - connectedCount };
 
   return <Async s={{ ...s, data: s.data && all.length ? all : (s.data ? [] : null) }} empty="No calls yet. Open a lead and tap Call.">{() => (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-2" role="group" aria-label="Filter calls">
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Tile icon={PhoneCall} tint="bg-indigo-50 text-indigo-600" label="Calls" value={stats.total} sub={filtered ? 'matching your filters' : `latest ${all.length}`} />
+        <Tile icon={PhoneIncoming} tint="bg-green-50 text-green-600" label="Connected" value={stats.connected} sub={stats.total ? `${Math.round((stats.connected / stats.total) * 100)}% of calls` : undefined} />
+        <Tile icon={PhoneMissed} tint="bg-red-50 text-red-500" label="Not connected" value={stats.missed} sub={retryable.length ? `${retryable.length} can be retried` : undefined} />
+      </div>
+      <div className="flex flex-wrap items-end gap-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-3" role="group" aria-label="Filter calls">
+        <Filter size={15} className="text-gray-400 mb-2.5 mr-1" aria-hidden="true" />
         {isAdmin && agents.length > 0 && (
           <label className="text-xs text-gray-500">Agent<select value={f.agent} onChange={set('agent')} className={`${SELECT} block`}>
             <option value="">All agents</option>{agents.map(id => <option key={id} value={id}>{names[id] || 'Agent'}</option>)}</select></label>)}
@@ -88,34 +112,41 @@ const History = ({ isAdmin }) => {
         <div className="ml-auto">
           <button type="button" onClick={retryMany} disabled={!retryable.length}
             title="Opens the first lead and queues the rest. Calls go out one at a time. Includes calls that failed, timed out, got no answer or a busy tone."
-            className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-sm font-semibold flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed">
+            className="px-4 py-2 rounded-xl bg-brand-600 text-white text-sm font-semibold flex items-center gap-1.5 hover:bg-brand-700 disabled:opacity-40 disabled:cursor-not-allowed">
             <RotateCcw size={14} /> Retry failed ({picked.size || retryable.length})</button>
         </div>
       </div>
       {rows.length === 0 ? (
         <p className="py-8 text-center text-sm text-gray-500">No calls match these filters. <button type="button" onClick={() => setF(EMPTY_FILTERS)} className="underline">Clear filters</button></p>
       ) : (
-        <Table head={['', 'When', 'Lead', 'Agent', 'Number', 'Status', 'Duration', 'Charge', 'Outcome', '']}>
+        <Table head={['', 'When', 'Lead', 'Agent', 'Status', 'Duration', 'Charge', 'Outcome', '']}>
           {rows.map(c => {
             const r = callResult(c);
             return (
               <tr key={c.id}>
-                <td className="px-3 py-2 w-8">{canRetry(c) && <input type="checkbox" aria-label="Select for retry" checked={picked.has(c.id)} onChange={() => toggle(c.id)} />}</td>
-                <td className="px-3 py-2 whitespace-nowrap" title={`Workspace time: ${fmt(c.started_at)}${leadZone(c).fallback ? ' (lead location unknown, so the workspace timezone is used)' : ''}`}>{c.started_at ? formatLeadTime(c.started_at, c, { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</td>
-                <td className="px-3 py-2">{c.lead_id ? (<>
-                  <button type="button" className="text-brand-600 hover:underline text-left" onClick={() => setViewLeadId(c.lead_id)}>{c.lead_name || 'Open lead'}</button>
-                  <span className="block text-[11px] text-gray-500" title={leadZone(c).timezone}>Local now {formatLeadClock(Date.now(), c)}</span>
-                </>) : '—'}</td>
-                <td className="px-3 py-2 whitespace-nowrap">{names[c.agent_id] || (c.agent_id ? 'Agent' : '\u2014')}</td>
-                <td className="px-3 py-2 whitespace-nowrap">{c.to_number}</td>
-                <td className="px-3 py-2">
-                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${TONE_CLS[r.tone]}`}>{r.label}</span>
+                <td className="px-3 py-3 w-8">{canRetry(c) && <input type="checkbox" aria-label="Select for retry" checked={picked.has(c.id)} onChange={() => toggle(c.id)} />}</td>
+                <td className="px-3 py-3 whitespace-nowrap text-gray-700" title={`Workspace time: ${fmt(c.started_at)}${leadZone(c).fallback ? ' (lead location unknown, so the workspace timezone is used)' : ''}`}>{c.started_at ? formatLeadTime(c.started_at, c, { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</td>
+                <td className="px-3 py-3">
+                  <span className="flex items-center gap-2.5">
+                    <Avatar name={c.lead_name} />
+                    <span className="min-w-0">
+                      {c.lead_id
+                        ? <button type="button" className="text-brand-600 hover:underline text-left font-medium" onClick={() => setViewLeadId(c.lead_id)}>{c.lead_name || 'Open lead'}</button>
+                        : <span className="font-medium text-gray-800">{c.lead_name || '—'}</span>}
+                      <span className="block text-xs text-gray-500">{c.to_number}</span>
+                      {c.lead_id && <span className="block text-[11px] text-gray-400" title={leadZone(c).timezone}>Local now {formatLeadClock(Date.now(), c)}</span>}
+                    </span>
+                  </span>
+                </td>
+                <td className="px-3 py-3 whitespace-nowrap text-gray-700">{names[c.agent_id] || (c.agent_id ? 'Agent' : '\u2014')}</td>
+                <td className="px-3 py-3">
+                  <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${TONE_CLS[r.tone]}`}>{r.label}</span>
                   {r.reason && <span className="block text-[11px] text-gray-500 mt-0.5">{r.reason}</span>}
                 </td>
-                <td className="px-3 py-2">{durationText(c)}</td>
-                <td className="px-3 py-2">{chargeText(c)}</td>
-                <td className="px-3 py-2">{r.outcome ? outcomeLabel(r.outcome) : '\u2014'}</td>
-                <td className="px-3 py-2 text-right">{canRetry(c) && <button type="button" onClick={() => setView({ id: c.lead_id, autoCall: true })} className="text-brand-600 hover:underline text-xs font-semibold whitespace-nowrap">Retry</button>}</td>
+                <td className="px-3 py-3 text-gray-700">{durationText(c)}</td>
+                <td className="px-3 py-3 text-gray-700">{chargeText(c)}</td>
+                <td className="px-3 py-3 text-gray-700">{r.outcome ? outcomeLabel(r.outcome) : '\u2014'}</td>
+                <td className="px-3 py-3 text-right">{canRetry(c) && <button type="button" onClick={() => setView({ id: c.lead_id, autoCall: true })} className="px-2.5 py-1 rounded-lg border border-brand-200 text-brand-700 hover:bg-brand-50 text-xs font-semibold whitespace-nowrap">Retry</button>}</td>
               </tr>);
           })}
         </Table>
@@ -141,14 +172,96 @@ const History = ({ isAdmin }) => {
     </div>)}</Async>;
 };
 
+const REPORT_RANGES = [{ days: 7, label: '7 days' }, { days: 30, label: '30 days' }, { days: 90, label: '90 days' }];
+
 const AgentReport = () => {
-  const s = useLoad(() => voiceAPI.agentReport());
-  return <Async s={s} empty="No calls in the last 30 days.">{(rows) => (
-    <Table head={['Agent', 'Calls', 'Connected', 'Talk time', 'Spend']}>
-      {rows.map(r => (
-        <tr key={r.agent_id}><td className="px-3 py-2 font-medium">{r.name}</td><td className="px-3 py-2">{r.calls}</td><td className="px-3 py-2">{r.connected}</td>
-          <td className="px-3 py-2">{formatDuration(Number(r.billable_seconds))}</td><td className="px-3 py-2">{formatMinor(r.spend_minor, r.currency)}</td></tr>))}
-    </Table>)}</Async>;
+  const [days, setDays] = useState(30);
+  // The server takes a from/to range (`to` is exclusive, so tomorrow includes today's calls).
+  const s = useLoad(() => voiceAPI.agentReport({ from: new Date(Date.now() - days * 86400000).toISOString(), to: new Date(Date.now() + 86400000).toISOString() }), [days]);
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 className="text-base font-semibold text-gray-900">Agent report</h2>
+          <p className="text-xs text-gray-500">How each agent did over the last {days} days.</p>
+        </div>
+        <div className="inline-flex rounded-xl bg-gray-100 p-1" role="group" aria-label="Period">
+          {REPORT_RANGES.map(r => (
+            <button key={r.days} type="button" onClick={() => setDays(r.days)} aria-pressed={days === r.days}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${days === r.days ? 'bg-white text-brand-700 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>
+              {r.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Async s={s} empty={`No calls in the last ${days} days.`}>{(rows) => {
+        const list = [...rows].map(r => ({
+          ...r, calls: Number(r.calls) || 0, connected: Number(r.connected) || 0, seconds: Number(r.billable_seconds) || 0, spend: Number(r.spend_minor) || 0,
+        })).sort((x, y) => y.calls - x.calls || String(x.name).localeCompare(String(y.name)));
+        const sum = (k) => list.reduce((n, r) => n + r[k], 0);
+        const calls = sum('calls'); const connected = sum('connected');
+        const currency = rows[0]?.currency;
+        const rate = (c, t) => (t ? Math.round((c / t) * 100) : 0);
+        const best = [...list].filter(r => r.calls >= 3).sort((x, y) => rate(y.connected, y.calls) - rate(x.connected, x.calls))[0];
+
+        const exportCsv = () => {
+          const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+          const lines = [['Agent', 'Calls', 'Connected', 'Connection rate %', 'Talk time (seconds)', 'Spend']]
+            .concat(list.map(r => [r.name, r.calls, r.connected, rate(r.connected, r.calls), r.seconds, formatMinor(r.spend, r.currency)]));
+          const url = URL.createObjectURL(new Blob([`\ufeff${lines.map(l => l.map(esc).join(',')).join('\n')}`], { type: 'text/csv;charset=utf-8' }));
+          const a = Object.assign(document.createElement('a'), { href: url, download: `agent-call-report-${days}d.csv` });
+          a.click();
+          URL.revokeObjectURL(url);
+        };
+
+        return (
+          <div className="space-y-4">
+            <div className="flex justify-end">
+              <button type="button" onClick={exportCsv} className="flex items-center gap-1.5 px-3.5 py-2 border rounded-xl text-xs font-semibold text-gray-600 bg-white hover:bg-gray-50">
+                <Download size={13} /> Export CSV
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <Tile icon={PhoneCall} tint="bg-indigo-50 text-indigo-600" label="Total calls" value={calls} sub={`${list.length} agent${list.length === 1 ? '' : 's'}`} />
+              <Tile icon={PhoneIncoming} tint="bg-green-50 text-green-600" label="Connected" value={`${rate(connected, calls)}%`} sub={`${connected} of ${calls} calls`} />
+              <Tile icon={Clock} tint="bg-amber-50 text-amber-600" label="Talk time" value={formatDuration(sum('seconds'))} />
+              <Tile icon={WalletIcon} tint="bg-emerald-50 text-emerald-600" label="Spend" value={formatMinor(sum('spend'), currency)} />
+            </div>
+
+            {best && list.length > 1 && (
+              <p className="flex items-center gap-2 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5">
+                <Trophy size={14} className="shrink-0" /> <b>{best.name}</b> has the best connection rate: {rate(best.connected, best.calls)}% of {best.calls} calls.
+              </p>
+            )}
+
+            <Table head={['#', 'Agent', 'Calls', 'Connected', 'Connection rate', 'Talk time', 'Spend']}>
+              {list.map((r, i) => {
+                const pct = rate(r.connected, r.calls);
+                return (
+                  <tr key={r.agent_id}>
+                    <td className="px-3 py-3 text-xs text-gray-400 w-8">{i + 1}</td>
+                    <td className="px-3 py-3"><span className="flex items-center gap-2.5"><Avatar name={r.name} /><span className="font-medium text-gray-800">{r.name}</span></span></td>
+                    <td className="px-3 py-3 tabular-nums">{r.calls}</td>
+                    <td className="px-3 py-3 tabular-nums">{r.connected}</td>
+                    <td className="px-3 py-3">
+                      <span className="flex items-center gap-2">
+                        <span className="w-24 h-1.5 rounded-full bg-gray-100 overflow-hidden" aria-hidden="true">
+                          <span className={`block h-full ${pct >= 50 ? 'bg-green-500' : pct >= 25 ? 'bg-amber-400' : 'bg-red-400'}`} style={{ width: `${pct}%` }} />
+                        </span>
+                        <span className="text-xs text-gray-600 tabular-nums">{pct}%</span>
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 tabular-nums">{formatDuration(r.seconds)}</td>
+                    <td className="px-3 py-3 tabular-nums">{formatMinor(r.spend, r.currency)}</td>
+                  </tr>);
+              })}
+            </Table>
+          </div>
+        );
+      }}</Async>
+    </div>
+  );
 };
 
 const PRESETS = ['500', '1000', '2500', '5000'];
@@ -200,7 +313,7 @@ const Recharge = ({ currency, onDone }) => {
   );
 };
 
-const WalletTab = ({ isAdmin }) => {
+const WalletTab = ({ isAdmin, onWalletChange }) => {
   const [n, setN] = useState(0);
   const w = useLoad(() => voiceAPI.wallet(), [n]);
   const t = useLoad(() => voiceAPI.walletTransactions({ limit: 50 }), [n]);
@@ -212,7 +325,7 @@ const WalletTab = ({ isAdmin }) => {
             <div className="bg-white border rounded-xl p-4"><p className="text-xs text-gray-500">Available</p><p className="text-xl font-bold">{formatMinor(x.available_balance, x.currency)}</p></div>
             <div className="bg-white border rounded-xl p-4"><p className="text-xs text-gray-500">Reserved for calls</p><p className="text-xl font-bold">{formatMinor(x.reserved_balance, x.currency)}</p></div>
           </div>
-          {isAdmin && <Recharge currency={x.currency} onDone={() => setN(v => v + 1)} />}
+          {isAdmin && <Recharge currency={x.currency} onDone={() => { setN(v => v + 1); onWalletChange?.(); }} />}
         </>)}</Async>
       <Async s={t} empty="No wallet activity yet.">{(rows) => (
         <Table head={['When', 'Type', 'Amount']}>{rows.map(r => (
@@ -245,22 +358,36 @@ export default function CallingPage() {
   const tabs = [['history', 'Call history', History], ...(isAdmin ? [['agents', 'Agent report', AgentReport]] : []), ['wallet', 'Wallet', WalletTab], ['numbers', 'Numbers & rates', NumbersRates]];
   const [tab, setTab] = useState('history');
   const Active = tabs.find(t => t[0] === tab)[2];
-  const wallet = useLoad(() => voiceAPI.wallet());
+  // The balance chip in the header reloads after a recharge, so it never shows the old amount.
+  const [walletVersion, setWalletVersion] = useState(0);
+  const wallet = useLoad(() => voiceAPI.wallet(), [walletVersion]);
+
+  const TAB_ICONS = { history: HistoryIcon, agents: BarChart3, wallet: WalletIcon, numbers: Globe2 };
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h1 className="text-xl font-bold">Calling</h1>
-        {wallet.loading ? <div className="h-8 w-40 rounded-lg bg-gray-100 animate-pulse" aria-busy="true" aria-label="Loading wallet balance" />
+        <div>
+          <h1 className="text-xl font-bold text-gray-900">Calling</h1>
+          <p className="text-xs text-gray-500">Calls made from CurveLead, what they cost, and who made them.</p>
+        </div>
+        {wallet.loading ? <div className="h-12 w-44 rounded-2xl bg-gray-100 animate-pulse" aria-busy="true" aria-label="Loading wallet balance" />
           : wallet.data && (
             <button type="button" onClick={() => setTab('wallet')} title="Open wallet"
-              className="px-3 py-1.5 rounded-lg border bg-white text-sm flex items-center gap-2 hover:bg-gray-50">
-              <span className="text-gray-500">Wallet</span><span className="font-semibold">{formatMinor(wallet.data.available_balance, wallet.data.currency)}</span>
+              className="px-4 py-2 rounded-2xl border border-gray-100 bg-white shadow-sm flex items-center gap-3 hover:bg-gray-50 text-left">
+              <span className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><WalletIcon size={17} /></span>
+              <span><span className="block text-[11px] text-gray-500">Wallet balance</span><span className="block text-base font-bold text-gray-900 leading-tight">{formatMinor(wallet.data.available_balance, wallet.data.currency)}</span></span>
             </button>)}
       </div>
-      <div className="flex flex-wrap gap-1">{tabs.map(([id, label]) => (
-        <button key={id} onClick={() => setTab(id)} className={`px-3 py-1.5 rounded-lg text-sm font-medium ${tab === id ? 'bg-brand-600 text-white' : 'bg-white border text-gray-600'}`}>{label}</button>))}</div>
-      <Active isAdmin={isAdmin} />
+      <div className="inline-flex flex-wrap gap-1 rounded-2xl bg-gray-100 p-1" role="tablist">{tabs.map(([id, label]) => {
+        const Icon = TAB_ICONS[id];
+        return (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={`px-3.5 py-1.5 rounded-xl text-sm font-medium flex items-center gap-1.5 transition-colors ${tab === id ? 'bg-white text-brand-700 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>
+            <Icon size={14} /> {label}
+          </button>);
+      })}</div>
+      <Active isAdmin={isAdmin} onWalletChange={() => setWalletVersion(v => v + 1)} />
     </div>
   );
 }
