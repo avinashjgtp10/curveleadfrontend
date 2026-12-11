@@ -66,8 +66,7 @@ const AppointmentsPage = () => {
   const [leadListOpen, setLeadListOpen] = useState(false);
   const [newForm, setNewForm] = useState(EMPTY_NEW_APPOINTMENT_FORM);
   const [newErrors, setNewErrors] = useState({});
-  const [pageSize, setPageSize] = useState(100);
-  const PAGE_SIZE_OPTIONS = [100, 200, 300, 400, 500];
+  const pageSize = 100;
 
   useEffect(() => { load(); }, []);
 
@@ -108,15 +107,16 @@ const AppointmentsPage = () => {
 
   useEffect(() => {
     if (!newModal) return;
+    let live = true; // a slower, older search must never overwrite the results of a newer one
     const t = setTimeout(async () => {
       setLeadSearchLoading(true);
       try {
         const { data } = await leadAPI.getAll({ search: leadSearch, limit: 8 });
-        setLeadOptions(data.leads || []);
-      } catch (e) { console.error(e); }
-      finally { setLeadSearchLoading(false); }
+        if (live) setLeadOptions(data.leads || []);
+      } catch (e) { console.error(e); if (live) setLeadOptions([]); }
+      finally { if (live) setLeadSearchLoading(false); }
     }, 300);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [leadSearch, newModal]);
 
   const load = async () => {
@@ -217,6 +217,9 @@ const AppointmentsPage = () => {
   const todayCount = summary.today || 0;
   const overdueCount = summary.overdue || 0;
 
+  const tabCounts = { all: 0, upcoming: 0, overdue: 0 };
+  for (const a of appointments) { const st = scheduledAppointmentStatus(a); if (st) { tabCounts.all++; tabCounts[st]++; } }
+
   const searchLower = search.trim().toLowerCase();
   const filtered = appointments
     .filter(a => {
@@ -247,13 +250,6 @@ const AppointmentsPage = () => {
   const currentPage = Math.min(page, pages);
   const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  const pageNumbers = () => {
-    if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
-    if (currentPage <= 4) return [1, 2, 3, 4, 5, '…', pages];
-    if (currentPage >= pages - 3) return [1, '…', pages - 4, pages - 3, pages - 2, pages - 1, pages];
-    return [1, '…', currentPage - 1, currentPage, currentPage + 1, '…', pages];
-  };
-
   useEffect(() => {
     if (page > pages) setPage(pages);
   }, [page, pages]);
@@ -269,7 +265,7 @@ const AppointmentsPage = () => {
       <div className="flex items-center justify-between flex-wrap gap-3 mb-6">
         <div>
           <h1 className="text-xl font-bold text-gray-900">Appointments</h1>
-          <p className="text-sm text-gray-500 mt-0.5">All scheduled sales appointments</p>
+          <p className="text-sm text-gray-500 mt-0.5">{todayCount} today · {upcomingCount} upcoming{overdueCount > 0 && <> · <span className="text-red-600 font-medium">{overdueCount} overdue</span></>}</p>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={load} className="p-2.5 border rounded-lg hover:bg-gray-50 text-gray-500" title="Refresh">
@@ -282,39 +278,6 @@ const AppointmentsPage = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
-        <div className="bg-violet-50 border border-violet-100 rounded-2xl p-4 flex items-center gap-3">
-          <div className="w-11 h-11 rounded-full bg-violet-100 flex items-center justify-center shrink-0">
-            <Calendar size={18} className="text-violet-600" />
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold text-violet-500 uppercase tracking-wide">Upcoming</p>
-            <p className="text-2xl font-bold text-violet-700 leading-tight">{upcomingCount}</p>
-            <p className="text-xs text-gray-500">appointments</p>
-          </div>
-        </div>
-        <div className="bg-amber-50 border border-amber-100 rounded-2xl p-4 flex items-center gap-3">
-          <div className="w-11 h-11 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
-            <Clock size={18} className="text-amber-600" />
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold text-amber-500 uppercase tracking-wide">Today</p>
-            <p className="text-2xl font-bold text-amber-700 leading-tight">{todayCount}</p>
-            <p className="text-xs text-gray-500">scheduled</p>
-          </div>
-        </div>
-        <div className="bg-red-50 border border-red-100 rounded-2xl p-4 flex items-center gap-3">
-          <div className="w-11 h-11 rounded-full bg-red-100 flex items-center justify-center shrink-0">
-            <AlertCircle size={18} className="text-red-600" />
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold text-red-500 uppercase tracking-wide">Overdue</p>
-            <p className="text-2xl font-bold text-red-700 leading-tight">{overdueCount}</p>
-            <p className="text-xs text-gray-500">need follow-up</p>
-          </div>
-        </div>
-      </div>
-
       <div id="appointments-table" className="bg-white border rounded-2xl overflow-hidden scroll-mt-4">
         <div className="flex items-center justify-between flex-wrap gap-3 px-4 pt-4">
           <div className="flex gap-1 flex-wrap">
@@ -323,7 +286,8 @@ const AppointmentsPage = () => {
                 className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
                   tab === t.id ? 'border-brand-600 text-brand-600' : 'border-transparent text-gray-500 hover:text-gray-700'
                 }`}>
-                {t.label}
+                {t.label.replace(' Appointments', '')}
+                <span className={`ml-1.5 text-xs px-1.5 py-0.5 rounded-full ${tab === t.id ? 'bg-brand-50 text-brand-700' : 'bg-gray-100 text-gray-500'} ${t.id === 'overdue' && tabCounts.overdue ? '!bg-red-50 !text-red-600' : ''}`}>{tabCounts[t.id] ?? 0}</span>
               </button>
             ))}
           </div>
@@ -442,14 +406,7 @@ const AppointmentsPage = () => {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        {a.assigned_to_name ? (
-                          <div className="flex items-center gap-2">
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${avatarColor(a.assigned_to_name)}`}>
-                              {initials(a.assigned_to_name)}
-                            </div>
-                            <span className="text-gray-700">{a.assigned_to_name}</span>
-                          </div>
-                        ) : <span className="text-gray-300">Unassigned</span>}
+                        {a.assigned_to_name ? <span className="text-gray-700">{a.assigned_to_name}</span> : <span className="text-gray-300">Unassigned</span>}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="flex items-center gap-1.5 text-gray-700">
@@ -519,29 +476,13 @@ const AppointmentsPage = () => {
           <div className="flex items-center justify-between px-4 py-3 border-t text-sm text-gray-500 gap-3 flex-wrap">
             <div className="flex items-center gap-3 flex-wrap">
               <span>Showing {(currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, filtered.length)} of {filtered.length} appointments</span>
-              <select
-                value={pageSize}
-                onChange={e => { setPage(1); setPageSize(Number(e.target.value)); }}
-                className="px-2 py-1 border border-gray-200 rounded-lg text-xs bg-white"
-              >
-                {PAGE_SIZE_OPTIONS.map(n => <option key={n} value={n}>{n}</option>)}
-              </select>
             </div>
             <div className="flex items-center gap-1.5">
               <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
                 className="p-1.5 rounded hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed">
                 <ChevronLeft size={16} />
               </button>
-              {pageNumbers().map((p, i) =>
-                p === '…' ? (
-                  <span key={`ellipsis-${i}`} className="px-1 text-gray-400 text-sm select-none">…</span>
-                ) : (
-                  <button key={p} onClick={() => setPage(p)}
-                    className={`w-8 h-8 rounded text-xs font-semibold transition-colors ${p === currentPage ? 'bg-brand-600 text-white' : 'hover:bg-gray-100 text-gray-700'}`}>
-                    {p}
-                  </button>
-                )
-              )}
+              <span className="px-2 text-xs text-gray-500">Page {currentPage} of {pages}</span>
               <button onClick={() => setPage(p => Math.min(pages, p + 1))} disabled={currentPage === pages}
                 className="p-1.5 rounded hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed">
                 <ChevronRight size={16} />
