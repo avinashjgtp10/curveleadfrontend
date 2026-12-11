@@ -108,15 +108,16 @@ const AppointmentsPage = () => {
 
   useEffect(() => {
     if (!newModal) return;
+    let live = true; // a slower, older search must never overwrite the results of a newer one
     const t = setTimeout(async () => {
       setLeadSearchLoading(true);
       try {
         const { data } = await leadAPI.getAll({ search: leadSearch, limit: 8 });
-        setLeadOptions(data.leads || []);
-      } catch (e) { console.error(e); }
-      finally { setLeadSearchLoading(false); }
+        if (live) setLeadOptions(data.leads || []);
+      } catch (e) { console.error(e); if (live) setLeadOptions([]); }
+      finally { if (live) setLeadSearchLoading(false); }
     }, 300);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [leadSearch, newModal]);
 
   const load = async () => {
