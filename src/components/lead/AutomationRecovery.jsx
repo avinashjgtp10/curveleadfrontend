@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { automationAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import FailureReason from '../whatsapp/FailureReason';
 
 export default function AutomationRecovery({ enrollment, onRecovered }) {
   const { user } = useAuth();
@@ -21,7 +22,7 @@ export default function AutomationRecovery({ enrollment, onRecovered }) {
   };
   return <div className="border border-amber-200 bg-amber-50 rounded-xl p-3 space-y-2 text-sm">
     <p className="font-semibold capitalize">{enrollment.status === 'human_review' ? 'Reply needs human review' : `Delivery ${enrollment.status}`}</p>
-    <p>{enrollment.last_error || 'Review this step before continuing.'}</p>
+    <p><FailureReason detail={enrollment.last_error || 'Review this step before continuing.'} /></p>
     {enrollment.status === 'human_review' ? <>
       <p>Review the reply in WhatsApp. Resume automation in the inbox only when ready to route the reviewed answer.</p>
       {canManage && <><label className="block text-xs">Reviewed classification<select className="w-full border rounded p-2 bg-white" value={answer} onChange={e => setAnswer(e.target.value)}><option value="">Choose classification</option>{(enrollment.awaiting_routes || []).map(route => <option key={route.answer} value={route.answer}>{route.classification}</option>)}</select></label><button disabled={busy || !answer} className="border rounded p-2 bg-white disabled:opacity-50" onClick={() => recover('route')}>Apply reviewed route</button></>}

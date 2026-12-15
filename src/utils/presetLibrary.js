@@ -105,6 +105,6 @@ export const buildPreset = (preset, { templates = [], stageName = '' } = {}) => 
 
 // Plain-English "when it stops", from the preset's stop conditions (opt-out always stops).
 export const stopsText = (stops) => {
-  const parts = [stops.on_reply && 'the lead replies', stops.demo_booked && 'a demo is booked', stops.customer_converted && 'the lead becomes a customer', 'the lead opts out'].filter(Boolean);
+  const parts = [stops.on_reply && 'the lead replies', stops.demo_booked && 'an appointment is booked', stops.customer_converted && 'the lead becomes a customer', 'the lead opts out'].filter(Boolean);
   return `Stops when ${parts.slice(0, -1).join(', ')}${parts.length > 1 ? ' or ' : ''}${parts[parts.length - 1]}.`;
 };

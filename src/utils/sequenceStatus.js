@@ -55,6 +55,7 @@ export const duplicatePayload = (seq, existingNames = []) => ({
   name: copyName(seq.name, existingNames),
   description: seq.description || '',
   is_active: false,
+  max_followups: seq.max_followups || 30,
   stop_conditions: { ...(seq.stop_conditions || {}) },
   steps: (seq.steps || []).map(({ id, sequence_id, tenant_id, created_at, ...step }) => stepPayload(step)),
 });

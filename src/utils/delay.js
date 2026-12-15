@@ -1,10 +1,11 @@
 // Delays are stored as whole minutes. Show them the way people say them: "1 day", "2 hours", "45 minutes".
-export const DELAY_UNIT_MINUTES = { minutes: 1, hours: 60, days: 1440 };
+export const DELAY_UNIT_MINUTES = { minutes: 1, hours: 60, days: 1440, weeks: 10080 };
 
-// The largest unit that divides the delay exactly (1440 -> days, 120 -> hours, 45 -> minutes). Nothing set yet: hours.
+// The largest unit that divides the delay exactly (10080 -> weeks, 1440 -> days, 45 -> minutes). Nothing set yet: hours.
 export const bestUnit = (minutes) => {
   const m = Number(minutes);
   if (!Number.isFinite(m) || m <= 0) return 'hours';
+  if (m % 10080 === 0) return 'weeks';
   if (m % 1440 === 0) return 'days';
   if (m % 60 === 0) return 'hours';
   return 'minutes';
@@ -16,6 +17,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const describeDelay = (minutes) => {
   const m = Math.round(Number(minutes));
   if (!Number.isFinite(m) || m <= 0) return 'Immediately';
+  if (m % 10080 === 0) return plural(m / 10080, 'week');
   if (m % 1440 === 0) return plural(m / 1440, 'day');
   if (m < 60) return plural(m, 'minute');
   const h = Math.floor(m / 60); const r = m % 60;

@@ -33,6 +33,7 @@ const STATUS_STYLES = {
   'Uncertain': 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200',
   'Needs Review': 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200',
   'Awaiting Reply': 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-200',
+  'Awaiting Delivery': 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-200',
   'Blocked': 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-200',
   'Converted': 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200',
   'Lost': 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-200',
@@ -44,12 +45,12 @@ const STATUS_DOT = {
   'Completed': 'bg-teal-500',
   'Cancelled': 'bg-gray-400',
   'Blocked': 'bg-red-500',
-  'Failed': 'bg-red-500', 'Uncertain': 'bg-amber-500', 'Needs Review': 'bg-amber-500', 'Awaiting Reply': 'bg-blue-500',
+  'Failed': 'bg-red-500', 'Uncertain': 'bg-amber-500', 'Needs Review': 'bg-amber-500', 'Awaiting Reply': 'bg-blue-500', 'Awaiting Delivery': 'bg-blue-500',
   'Converted': 'bg-emerald-500',
   'Lost': 'bg-red-500',
 };
 
-const STATUS_OPTIONS = ['All Status', 'Not Enrolled', 'In Progress', 'Completed', 'Blocked', 'Failed', 'Uncertain', 'Needs Review', 'Awaiting Reply', 'Cancelled', 'Converted', 'Lost'];
+const STATUS_OPTIONS = ['All Status', 'Not Enrolled', 'In Progress', 'Completed', 'Blocked', 'Failed', 'Uncertain', 'Needs Review', 'Awaiting Reply', 'Awaiting Delivery', 'Cancelled', 'Converted', 'Lost'];
 
 // Real per-lead journey, built from automation_enrollments + its sequence's
 // steps. Verified against automationSequenceRunner.js: while active,

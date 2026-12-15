@@ -86,16 +86,19 @@ test('the sequence list shows status, lead counts, what starts each sequence, an
   {id:'b',name:'Winback',is_active:false,steps:[1],enrolled_total:4,enrolled_active:0,with_errors:0,in_review:0},
   {id:'c',name:'Fresh',is_active:false,steps:[],enrolled_total:0},
   {id:'d',name:'Broken',is_active:true,steps:[1],enrolled_total:3,enrolled_active:1,with_errors:2},
+  {id:'e',name:'Paused failures',is_active:false,steps:[1],enrolled_total:2,enrolled_active:0,with_errors:1,in_review:1},
  ];
  const rules=[{id:'r1',sequence_id:'a',is_active:true,trigger_type:'new_lead'},{id:'r2',sequence_id:'b',is_active:false,trigger_type:'new_lead'}];
  const calls=[];
- const handlers={onEdit:s=>calls.push(['edit',s.id]),onToggle:s=>calls.push(['toggle',s.id]),onDuplicate:s=>calls.push(['dup',s.id]),onDelete:s=>calls.push(['del',s.id])};
+ const handlers={onEdit:s=>calls.push(['edit',s.id]),onToggle:s=>calls.push(['toggle',s.id]),onDuplicate:s=>calls.push(['dup',s.id]),onDelete:s=>calls.push(['del',s.id]),onCancel:s=>calls.push(['cancel',s.id])};
  let r;await act(async()=>{r=create(React.createElement(List,{sequences:seqs,rules,isAdmin:true,triggerLabel:x=>x.trigger_type==='new_lead'?'New lead received':'?',...handlers}));});
  const all=textOf(r.toJSON()).replace(/\s+/g,' ');
  for(const t of ['Active','Paused','Draft','Has errors','3 steps','12 leads enrolled (7 in progress)','1 needs review','Starts when: New lead received','New lead received (off)','No trigger starts this sequence yet','2 leads blocked or failed'])assert.ok(all.includes(t),t);
  const btn=label=>r.root.findByProps({'aria-label':label});
  assert.ok(btn('Pause sequence Nurture')&&btn('Resume sequence Winback')&&btn('Turn on sequence Fresh'));
- for(const [label,expected] of [['Pause sequence Nurture',['toggle','a']],['Resume sequence Winback',['toggle','b']],['Duplicate sequence Fresh',['dup','c']],['Delete sequence Broken',['del','d']],['Edit sequence Nurture',['edit','a']]]){
+ assert.ok(btn('Cancel follow-ups for Nurture'));
+ assert.ok(btn('Cancel follow-ups for Paused failures'),'paused sequence with failed/review enrollments can be cancelled');
+ for(const [label,expected] of [['Pause sequence Nurture',['toggle','a']],['Resume sequence Winback',['toggle','b']],['Cancel follow-ups for Nurture',['cancel','a']],['Duplicate sequence Fresh',['dup','c']],['Delete sequence Broken',['del','d']],['Edit sequence Nurture',['edit','a']]]){
   calls.length=0;await act(async()=>btn(label).props.onClick());assert.deepEqual(calls[0],expected,label);
  }
  await act(async()=>r.unmount());
@@ -120,6 +123,8 @@ test('the timeline editor reads as sentences, shows what starts the sequence and
  for(const t of ['Starts when','New lead received','Send a WhatsApp message straight away','If no reply after 1 day, send a WhatsApp message','If no reply after 1 hour, send the template “welcome”',
    'Hi Priya from Baramati!','Still interested, Priya?','Hi Priya, from Baramati','Create'])assert.ok(all.includes(t),t);
  const byLabel=l=>r.root.findByProps({'aria-label':l});
+ assert.equal(byLabel('Maximum follow-ups').props.value,30);
+ assert.equal(byLabel('Maximum follow-ups').props.max,'30');
  // the third step uses a template, so its advanced options are already open and its fields are there
  assert.equal(byLabel('Step 3 template language').props.value,'en_US'); assert.equal(byLabel('Step 3 parameter 2').props.value,'location');
  assert.equal(r.root.findAllByProps({'aria-label':'Step 1 template language'}).length,0,'a plain step keeps advanced options collapsed');
@@ -127,6 +132,7 @@ test('the timeline editor reads as sentences, shows what starts the sequence and
  assert.equal(byLabel('Move step 1 up').props.disabled,true);assert.equal(byLabel('Move step 3 down').props.disabled,true);
  calls.length=0;await act(async()=>r.root.findAllByType('button').find(b=>b.children.some(c=>typeof c==='string'&&c.includes('Add a step'))).props.onClick());assert.deepEqual(calls[0],['add']);
  calls.length=0;await act(async()=>byLabel('Step 2 wait').props.onChange({target:{value:'3'}}));assert.deepEqual(JSON.parse(JSON.stringify(calls[0])),['update',1,{delay_unit:'days',delay_minutes:4320}]);
+ calls.length=0;await act(async()=>byLabel('Step 2 delay unit').props.onChange({target:{value:'weeks'}}));assert.deepEqual(JSON.parse(JSON.stringify(calls[0])),['update',1,{delay_unit:'weeks',delay_minutes:10080}]);
  calls.length=0;await act(async()=>r.root.findAllByType('button').find(b=>b.children.includes('Create')).props.onClick());assert.deepEqual(calls[0],['save']);
  await act(async()=>r.unmount());
  // without "stop when the lead replies" later steps read as a plain wait, and with no trigger the hint is shown
@@ -182,17 +188,19 @@ test('sequence results show the funnel, why leads stopped or failed, opt-in cove
 test('the lead history loads only when opened and tells the story in order, including what is next',async()=>{
  let loads=0;
  const timeline={lead:{id:'l1'},events:[{kind:'enrolled',sequence_name:'Welcome',trigger:'New lead',at:'2026-01-01T10:00:00Z'},{kind:'sent',step_number:1,channel:'whatsapp',delivery:'read',template:'welcome',at:'2026-01-01T10:01:00Z'},{kind:'failed',step_number:2,channel:'whatsapp',error:'Template missing',at:'2026-01-02T10:00:00Z'}],
-  current:[{enrollment_id:'e1',sequence_name:'Welcome',status:'failed',reason:'Template missing'}]};
+  current:[{enrollment_id:'e1',sequence_name:'Welcome',status:'failed',reason:'Template missing'},{enrollment_id:'e2',sequence_name:'Long follow-up',status:'active',next_step_number:2,next_send_at:'2026-01-03T10:00:00Z',schedule:[{step_number:2,channel:'whatsapp',at:'2026-01-03T10:00:00Z'},{step_number:3,channel:'email',at:'2026-01-04T10:00:00Z'}]}]};
  const Timeline=component('components/lead/AutomationTimeline.jsx',{automationAPI:{leadTimeline:async()=>{loads++;return{data:timeline};}}});
  let r;await act(async()=>{r=create(React.createElement(Timeline,{leadId:'l1'}));});
  assert.equal(loads,0);
- await act(async()=>r.root.findByType('button').props.onClick());
+ await act(async()=>r.root.findByProps({'aria-label':'Show automation history'}).props.onClick());
  const all=textOf(r.toJSON()).replace(/\s+/g,' ').replace(/ ([.:,%])/g,'$1');
  assert.equal(loads,1);
  const order=['Added to “Welcome”','Step 1: WhatsApp message read','Step 2: could not be sent'].map(t=>all.indexOf(t));
  assert.ok(order.every(i=>i>=0)&&order[0]<order[1]&&order[1]<order[2],'in order');
  assert.ok(all.includes('Welcome: Failed: Template missing'));
- await act(async()=>r.root.findByType('button').props.onClick());assert.ok(!textOf(r.toJSON()).includes('Added to'));
+ assert.ok(all.includes('Upcoming schedule (later dates are estimates)'));
+ assert.ok(all.includes('Step 3 · Email'));
+ await act(async()=>r.root.findByProps({'aria-label':'Hide automation history'}).props.onClick());assert.ok(!textOf(r.toJSON()).includes('Added to'));
  await act(async()=>r.unmount());
 });
 test('the sequence list offers Results only when a handler is given',async()=>{
@@ -233,6 +241,6 @@ test('a preset shows its templates and how to get missing ones, needs a stage, a
  assert.ok(all.includes('New Sequence')&&all.includes('Demo booking and reminders')&&all.includes('Stage → Demo Booked')&&all.includes('Send the template “demo_confirmation” straight away'));
  const boxes=r.root.findAllByType('input').filter(i=>i.props.type==='checkbox');
  const stop=label=>boxes.find(b=>textOf(b.parent.children).includes(label)).props.checked;
- assert.equal(stop('Stop when the lead replies'),false);assert.equal(stop('Stop when the lead becomes a customer'),true);assert.equal(stop('Stop when a demo is booked'),false);
+ assert.equal(stop('Stop when the lead replies'),false);assert.equal(stop('Stop when the lead becomes a customer'),true);assert.equal(stop('Stop when an appointment is booked'),false);
  await act(async()=>r.unmount());
 });

@@ -121,7 +121,7 @@ const AutomationBuilder = ({ part } = {}) => {
 
   const openCreateSeq = (preset) => {
     setEditingSeq(null);
-    setSeqForm(preset ? { ...preset, is_active: false, stop_conditions: preset.stop_conditions ? { on_reply: false, demo_booked: false, customer_converted: false, ...preset.stop_conditions } : { ...defaultStops }, steps: preset.steps.map(s => ({ ...emptyStep(), ...s })) } : { name: '', description: '', is_active: false, stop_conditions: { ...defaultStops }, steps: [emptyStep()] });
+    setSeqForm(preset ? { ...preset, max_followups: 30, is_active: false, stop_conditions: preset.stop_conditions ? { on_reply: false, demo_booked: false, customer_converted: false, ...preset.stop_conditions } : { ...defaultStops }, steps: preset.steps.map(s => ({ ...emptyStep(), ...s })) } : { name: '', description: '', max_followups: 30, is_active: false, stop_conditions: { ...defaultStops }, steps: [emptyStep()] });
     setSeqErrors({});
     setSeqModal(true);
   };
@@ -129,7 +129,7 @@ const AutomationBuilder = ({ part } = {}) => {
   const openEditSeq = (s) => {
     setEditingSeq(s);
     setSeqForm({
-      name: s.name, description: s.description || '', is_active: s.is_active, stop_conditions: { ...defaultStops, ...s.stop_conditions },
+      name: s.name, description: s.description || '', max_followups: s.max_followups || 30, is_active: s.is_active, stop_conditions: { ...defaultStops, ...s.stop_conditions },
       steps: s.steps?.length ? s.steps.map(st => ({
         ...emptyStep(), ...st,
         email_subject: st.email_subject || '',
@@ -146,7 +146,7 @@ const AutomationBuilder = ({ part } = {}) => {
     setSeqForm(f => ({ ...f, steps: f.steps.map((s, i) => i === idx ? { ...s, ...patch } : s) }));
     if ((patch.message?.trim() || patch.ai_generated) && seqErrors.steps) setSeqErrors(er => ({ ...er, steps: undefined }));
   };
-  const addStep = () => setSeqForm(f => ({ ...f, steps: [...f.steps, emptyStep()] }));
+  const addStep = () => setSeqForm(f => f.steps.length >= 30 ? f : ({ ...f, steps: [...f.steps, emptyStep()] }));
   const removeStep = (idx) => setSeqForm(f => ({ ...f, steps: f.steps.filter((_, i) => i !== idx) }));
   const moveStep = (idx, dir) => setSeqForm(f => {
     const j = idx + dir;
@@ -158,6 +158,7 @@ const AutomationBuilder = ({ part } = {}) => {
   const handleSaveSeq = async () => {
     const errors = {};
     if (!seqForm.name.trim()) errors.name = 'Sequence name is required';
+    if (!Number.isInteger(Number(seqForm.max_followups)) || Number(seqForm.max_followups) < 1 || Number(seqForm.max_followups) > 30) errors.max_followups = 'Maximum follow-ups must be between 1 and 30.';
     // The server drops steps without a message, so flag each one rather than
     // letting a save silently lose them.
     const emptySteps = seqForm.steps.map((s, i) => (s.always_template || s.ai_generated || s.message?.trim() || s.media?.length ? null : i + 1)).filter(Boolean);
@@ -201,6 +202,21 @@ const AutomationBuilder = ({ part } = {}) => {
       loadSequences();
       loadRules();
     } catch (e) { toast.error('Failed to delete'); }
+  };
+
+  const handleCancelSeq = async (seq) => {
+    const inIt = Number(seq.enrolled_active) || 0;
+    const ok = await confirm({
+      title: `Cancel follow-ups for “${seq.name}”?`,
+      message: `${inIt ? `${inIt} lead${inIt === 1 ? ' has' : 's have'} active follow-ups. ` : ''}They will be stopped permanently. The sequence and its history will remain, and its trigger will not enroll new leads while the sequence is off.`,
+      confirmText: 'Cancel follow-ups', destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await automationAPI.updateSequence(seq.id, { is_active: false, cancel_active_enrollments: true });
+      toast.success(`Follow-ups for “${seq.name}” were cancelled.`);
+      loadSequences();
+    } catch (e) { toast.error(e.response?.data?.error || 'Failed to cancel follow-ups'); }
   };
 
   const openCreateRule = (preset) => {
@@ -340,7 +356,7 @@ const AutomationBuilder = ({ part } = {}) => {
           <p className="text-sm text-gray-400 text-center py-8">No sequences yet. Create one to get started.</p>
         ) : (
           <SequenceList sequences={sequences} rules={rules} isAdmin={isAdmin} triggerLabel={(r) => TRIGGER_LABEL(r, campaigns)}
-            onEdit={openEditSeq} onToggle={handleToggleSeq} onDuplicate={handleDuplicateSeq} onDelete={handleDeleteSeq} onResults={setResultsFor} />
+            onEdit={openEditSeq} onToggle={handleToggleSeq} onDuplicate={handleDuplicateSeq} onDelete={handleDeleteSeq} onCancel={handleCancelSeq} onResults={setResultsFor} />
         )}
       </div>
 

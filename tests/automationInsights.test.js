@@ -18,16 +18,19 @@ test('each timeline event gets a title, detail and tone', () => {
   assert.match(t({ kind: 'sent', delivery: 'failed', error: '[131047] (#131047) Graph API error' }).detail, /24 hours/);
   assert.equal(t({ kind: 'sent', channel: 'email' }).title, 'Step 2: email sent');
   assert.equal(t({ kind: 'failed', error: 'Template missing' }).detail, 'Template missing');
-  assert.equal(t({ kind: 'stopped', reason: 'demo_booked' }).title, 'Stopped: A demo was booked');
+  assert.equal(t({ kind: 'stopped', reason: 'demo_booked' }).title, 'Stopped: An appointment was booked');
+  assert.equal(t({ kind: 'stopped', reason: 'appointment_booked' }).title, 'Stopped: An appointment was booked');
   assert.equal(t({ kind: 'reply', classification: 'Yes', outcome: 'human_review' }).detail, 'Sent to a team member to review');
   assert.equal(t({ kind: 'enrolled', sequence_name: 'Welcome', trigger: 'New lead' }).title, 'Added to “Welcome”');
 });
 test('what is happening now is stated for every unfinished state', () => {
   const now = Date.parse('2026-01-01T10:00:00Z');
-  assert.equal(currentLine({ status: 'active', next_step_number: 2, next_send_at: '2026-01-01T12:00:00Z' }, now).text, 'Step 2 is due in 2 hours.');
+  const scheduled = currentLine({ status: 'active', next_step_number: 2, next_send_at: '2026-01-01T12:00:00Z' }, now);
+  assert.equal(scheduled.text, 'Step 2 is due in 2 hours.');
   assert.equal(currentLine({ status: 'active', next_step_number: 2, next_send_at: '2026-01-01T09:00:00Z' }, now).text, 'Step 2 is due now.');
   assert.match(currentLine({ status: 'blocked', reason: 'blocked_no_opt_in' }).text, /^Blocked: No WhatsApp marketing opt-in/);
   assert.equal(currentLine({ status: 'human_review' }).tone, 'warn');
+  assert.equal(currentLine({ status: 'awaiting_delivery' }).text, 'Waiting for WhatsApp to confirm delivery.');
 });
 test('the step table never shows made-up numbers for email, and rates handle zero sends', () => {
   const rows = funnelRows([{ step_number: 1, channel: 'whatsapp', template: 'welcome', sent: 4, delivered: 3, read: 2, replied: 1, failed: 0 }, { step_number: 2, channel: 'email', sent: 2, delivered: 0, read: 0, replied: 0, failed: 0 }, { step_number: 3, channel: 'whatsapp', sent: 0, delivered: 0, read: 0, replied: 0, failed: 1 }]);

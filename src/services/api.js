@@ -447,6 +447,7 @@ export const automationAPI = {
   // Sends one step to the signed-in user's own phone only (the server picks the number).
   testSend: (data) => api.post('/automations/test-send', data),
   leadTimeline: (leadId) => api.get(`/automations/leads/${leadId}/timeline`),
+  suggestLeadMessage: (leadId, instructions) => api.post(`/automations/leads/${leadId}/message-suggestion`, { instructions }),
   sequenceAnalytics: (id, days = 30) => api.get(`/automations/sequences/${id}/analytics`, { params: { days } }),
   deleteSequence: (id) => api.delete(`/automations/sequences/${id}`),
   getRules: () => api.get('/automations/rules'),

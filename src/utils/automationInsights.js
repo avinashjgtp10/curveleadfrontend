@@ -7,7 +7,8 @@ import { describeDelay } from './delay.js';
 export const STOP_TEXT = {
   replied: 'The lead replied',
   reply_routed: 'The lead answered and moved to another sequence',
-  demo_booked: 'A demo was booked',
+  demo_booked: 'An appointment was booked',
+  appointment_booked: 'An appointment was booked',
   customer_converted: 'The lead became a customer',
   stage_lost: 'The lead was marked lost',
   opted_out: 'The lead opted out',
@@ -35,7 +36,7 @@ export const timelineLine = (e) => {
     case 'sent':
       if (e.delivery === 'failed') return { title: `${step}: ${via} was not delivered`, detail: reasonText(e.error), tone: 'bad' };
       return { title: `${step}: ${via} ${DELIVERY[e.delivery] || 'sent'}`, detail: e.template ? `Template “${e.template}”` : null, tone: 'ok' };
-    case 'retrying': return { title: `${step}: will try again`, detail: reasonText(e.error), tone: 'warn' };
+    case 'retrying': return { title: `${step}: will try again`, detail: `${reasonText(e.error)}${e.tries ? ` Retry ${e.tries}.` : ''}${e.next_retry_at ? ` Next attempt at ${new Date(e.next_retry_at).toLocaleString()}.` : ''}`, tone: 'warn' };
     case 'failed': return { title: `${step}: could not be sent`, detail: reasonText(e.error), tone: 'bad' };
     case 'blocked': return { title: `${step}: held back`, detail: reasonText(e.error), tone: 'warn' };
     case 'uncertain': return { title: `${step}: unsure if it was delivered`, detail: 'Check WhatsApp before sending it again.', tone: 'warn' };
@@ -54,6 +55,7 @@ export const currentLine = (c, now = Date.now()) => {
     return { text: `Step ${c.next_step_number} is due now.`, tone: 'ok' };
   }
   if (c.status === 'awaiting_reply') return { text: 'Waiting for the lead to answer.', tone: 'ok' };
+  if (c.status === 'awaiting_delivery') return { text: 'Waiting for WhatsApp to confirm delivery.', tone: 'ok' };
   if (c.status === 'human_review') return { text: 'Their reply needs a team member to review.', tone: 'warn' };
   if (c.status === 'uncertain') return { text: 'Unsure if the last message was delivered. Needs a check.', tone: 'warn' };
   return { text: `${c.status === 'failed' ? 'Failed' : 'Blocked'}: ${reasonText(c.reason)}`, tone: c.status === 'failed' ? 'bad' : 'warn' };

@@ -7,7 +7,7 @@ import { funnelRows, coverageText, stopText, reasonText } from '../../utils/auto
 import { parseFailure } from '../../utils/failureReason';
 
 const TONE = { ok: 'bg-green-50 text-green-700', warn: 'bg-amber-50 text-amber-800', bad: 'bg-red-50 text-red-700', muted: 'bg-gray-100 text-gray-600' };
-const STATUS_WORD = { active: 'In progress', awaiting_reply: 'Waiting for a reply', completed: 'Finished', cancelled: 'Stopped', blocked: 'Held back', failed: 'Failed', uncertain: 'Unsure if delivered', human_review: 'Needs review' };
+const STATUS_WORD = { active: 'In progress', awaiting_delivery: 'Awaiting delivery', awaiting_reply: 'Waiting for a reply', completed: 'Finished', cancelled: 'Stopped', blocked: 'Held back', failed: 'Failed', uncertain: 'Unsure if delivered', human_review: 'Needs review' };
 
 // How one sequence is doing: who is in it, what happened at each step, why leads stopped or failed, and who needs attention.
 export default function SequenceResults({ sequence, onClose }) {

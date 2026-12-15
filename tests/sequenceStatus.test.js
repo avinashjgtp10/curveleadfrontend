@@ -39,11 +39,12 @@ test('copy names never collide', () => {
   assert.equal(copyName('Nurture', ['copy of nurture', 'Copy of Nurture (2)']), 'Copy of Nurture (3)');
 });
 test('a duplicate is switched off, keeps steps and stop rules, and carries no server ids', () => {
-  const seq = { id: 's1', name: 'Nurture', description: 'd', is_active: true, enrolled_total: 9, stop_conditions: { on_reply: true, demo_booked: false },
+  const seq = { id: 's1', name: 'Nurture', description: 'd', is_active: true, enrolled_total: 9, max_followups: 4, stop_conditions: { on_reply: true, demo_booked: false },
     steps: [{ id: 'st1', sequence_id: 's1', tenant_id: 't', step_order: 0, delay_minutes: 1440, message: 'Hi', media: [{ preview_url: 'blob:x', id: 'm' }], reply_routes: [] }] };
   const d = duplicatePayload(seq, ['Nurture']);
   assert.deepEqual([d.name, d.is_active, d.description], ['Copy of Nurture', false, 'd']);
   assert.deepEqual(d.stop_conditions, { on_reply: true, demo_booked: false });
+  assert.equal(d.max_followups, 4);
   assert.equal(d.steps.length, 1); assert.equal(d.steps[0].delay_minutes, 1440); assert.equal(d.steps[0].message, 'Hi');
   for (const gone of ['id', 'sequence_id', 'tenant_id']) assert.equal(gone in d.steps[0], false, gone);
   assert.deepEqual(d.steps[0].media, [{ id: 'm' }]);

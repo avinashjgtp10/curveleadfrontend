@@ -44,7 +44,7 @@ export const reviewSequence = ({ form, templates = [], optIn = null, triggers = 
   }
 
   // 4. It stops when it should.
-  const stops = [['on_reply', 'the lead replies'], ['demo_booked', 'a demo is booked'], ['customer_converted', 'they become a customer']].filter(([k]) => form?.stop_conditions?.[k]);
+  const stops = [['on_reply', 'the lead replies'], ['demo_booked', 'an appointment is booked'], ['customer_converted', 'they become a customer']].filter(([k]) => form?.stop_conditions?.[k]);
   const hasButtons = steps.some((s) => (s.reply_routes || []).length);
   checks.push(stops.length || hasButtons
     ? { key: 'stops', tone: 'ok', text: `Stops when ${list([...stops.map(([, t]) => t), 'the lead opts out'])}.${hasButtons ? ' Button answers carry the lead on to the sequence you chose.' : ''}` }

@@ -63,13 +63,13 @@ function StepCard({ idx, count, step, form, updateStep, removeStep, moveStep, ap
           <div>
             <label className="block text-[10px] font-medium text-gray-400 mb-1 flex items-center gap-1"><Clock size={10} /> Wait {idx === 0 ? 'after the sequence starts' : 'after the previous step'}</label>
             <div className="flex gap-1.5">
-              <input type="number" min="0" value={delayValue(step)} aria-label={`Step ${n} wait`}
+              <input type="number" min="0" max={Math.floor(525600 / DELAY_UNIT_MINUTES[unitFor(step)])} value={delayValue(step)} aria-label={`Step ${n} wait`}
                 onChange={(e) => updateStep(idx, { delay_unit: unitFor(step), delay_minutes: (parseInt(e.target.value, 10) || 0) * DELAY_UNIT_MINUTES[unitFor(step)] })}
                 onFocus={(e) => e.target.select()} className="w-full px-2.5 py-2 border rounded-lg text-xs" placeholder="0" />
               <select value={unitFor(step)} aria-label={`Step ${n} delay unit`}
                 onChange={(e) => updateStep(idx, { delay_unit: e.target.value, delay_minutes: (delayValue(step) || 0) * DELAY_UNIT_MINUTES[e.target.value] })}
                 className="px-2 py-2 border rounded-lg text-xs bg-white shrink-0">
-                <option value="minutes">Minutes</option><option value="hours">Hours</option><option value="days">Days</option>
+                <option value="minutes">Minutes</option><option value="hours">Hours</option><option value="days">Days</option><option value="weeks">Weeks</option>
               </select>
             </div>
             <p className="text-[11px] text-gray-500 mt-1">{step.delay_minutes ? `Sends ${describeDelay(step.delay_minutes)} after ${idx === 0 ? 'the sequence starts' : 'the previous step'}.` : 'Sends straight away.'}</p>
@@ -182,6 +182,14 @@ export default function SequenceEditor({
 
         <div className="space-y-3">
           <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1" htmlFor="sequence-max-followups">Maximum follow-ups</label>
+            <input id="sequence-max-followups" aria-label="Maximum follow-ups" type="number" min="1" max="30" step="1"
+              value={form.max_followups ?? 30} onChange={(e) => setForm({ ...form, max_followups: Number(e.target.value) })}
+              className="w-28 px-2.5 py-2 border rounded-lg text-sm" />
+            <p className="text-[11px] text-gray-500 mt-1">The sequence stops after this many messages, even if more steps are configured. Up to 30.</p>
+            {errors.max_followups && <p role="alert" className="text-xs text-red-600 mt-1">{errors.max_followups}</p>}
+          </div>
+          <div>
             <label className="block text-xs font-medium text-gray-500 mb-1">Name <span className="text-red-500">*</span></label>
             <input value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); if (errors.name) setErrors((er) => ({ ...er, name: undefined })); }}
               className={`w-full px-3 py-2.5 border rounded-lg text-sm ${errors.name ? 'border-red-500' : ''}`} placeholder="e.g. New Lead Intro Sequence" />
@@ -211,7 +219,7 @@ export default function SequenceEditor({
             ))}
             <li className="relative">
               <span className="absolute -left-[30px] top-1 w-3 h-3 rounded-full bg-brand-200" />
-              <button type="button" onClick={addStep} className="flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:text-brand-700"><Plus size={13} /> Add a step</button>
+              <button type="button" onClick={addStep} disabled={form.steps.length >= 30} className="flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:text-brand-700 disabled:opacity-50" aria-label="Add a step"><Plus size={13} /> {form.steps.length >= 30 ? 'Maximum 30 steps' : 'Add a step'}</button>
             </li>
           </ol>
           {errors.steps && <p className="text-xs text-red-500">{errors.steps}</p>}
@@ -222,7 +230,7 @@ export default function SequenceEditor({
               label="Turn this sequence on" hint="Leave it off to save a draft. Nothing is sent while a sequence is off; you can turn it on whenever you are ready." />
             {[
               ['on_reply', 'Stop when the lead replies', 'Good for simple follow-ups. Later steps then read “If no reply after…”. Leave it off if a step asks a question with reply buttons, so their answer can carry the sequence on.'],
-              ['demo_booked', 'Stop when a demo is booked', 'No more messages once a demo is booked for the lead.'],
+              ['demo_booked', 'Stop when an appointment is booked', 'No more messages after a demo or visit is booked for the lead.'],
               ['customer_converted', 'Stop when the lead becomes a customer', 'No more messages once they become a customer.'],
             ].map(([key, label, hint]) => (
               <CheckRow key={key} checked={!!form.stop_conditions?.[key]} label={label} hint={hint}
