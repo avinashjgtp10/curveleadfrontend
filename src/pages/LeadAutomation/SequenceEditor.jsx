@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Plus, Trash2, Clock, ChevronUp, ChevronDown, Zap, MessageCircle, Mail, Settings2, Sparkles } from 'lucide-react';
 import { DELAY_UNIT_MINUTES, describeDelay, unitFor, delayValue } from '../../utils/delay';
 import { TEMPLATE_FIELD_OPTIONS, unknownVariables, fillExamples } from '../../utils/leadVariables';
@@ -172,8 +173,8 @@ export default function SequenceEditor({
   editing, form, setForm, errors, setErrors, updateStep, addStep, removeStep, moveStep,
   triggers, triggerHint, approvedTemplates, messageTemplates, otherSequences, optIn, onSave, onClose,
 }) {
-  return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/50 backdrop-blur-sm p-3 sm:p-5">
+  return createPortal((
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-gray-950/40 p-3 sm:p-5">
       <div role="dialog" aria-modal="true" aria-label={editing ? 'Edit sequence' : 'New sequence'} className="bg-white rounded-2xl w-full max-w-3xl max-h-[92vh] overflow-hidden shadow-2xl flex flex-col">
         <div className="flex items-start justify-between gap-4 px-5 py-4 sm:px-6 border-b border-gray-100 bg-white">
           <div><div className="flex items-center gap-2 text-brand-700"><Sparkles size={15} /><span className="text-[11px] font-bold uppercase tracking-wider">WhatsApp automation</span></div>
@@ -244,5 +245,5 @@ export default function SequenceEditor({
         </div>
       </div>
     </div>
-  );
+  ), document.body);
 }
