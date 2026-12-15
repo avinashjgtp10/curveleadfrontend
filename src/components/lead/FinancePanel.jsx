@@ -4,7 +4,7 @@ import { Plus, X } from 'lucide-react';
 import { financeAPI } from '../../services/api';
 import { useToast } from '../ui/Toast';
 import { useConfirmDialog } from '../ui/ConfirmDialog';
-import { workspaceCurrency as getWorkspaceCurrency, intlLocale, CURRENCIES, convertAmount, convertLegacy } from '../../utils/locale';
+import { workspaceCurrency as getWorkspaceCurrency, intlLocale, CURRENCIES, convertLegacy } from '../../utils/locale';
 import { KIND_LABEL, STATUS_LABEL, money, signedAmount, dateLabel, outstanding, OUTSTANDING_NOTE, rowActions, newIdempotencyKey, apiMessage, bookedBasisLabel } from '../../utils/financeFormat';
 
 // What the customer actually paid, as a ledger: payments, refunds, reversals. Money is never edited or deleted here;
@@ -40,10 +40,7 @@ export default function FinancePanel({ leadId, onChanged }) {
   const [busy, setBusy] = useState(false);
   const keyRef = useRef(null);
   const workspaceCurrency = getWorkspaceCurrency();
-  // Shown in the workspace currency; the amount as recorded stays in the row's tooltip.
-  const toWs = (amount, currency) => convertAmount(amount, currency || workspaceCurrency, workspaceCurrency);
-  const fmt = (amount, currency) => money(toWs(amount, currency), workspaceCurrency, intlLocale());
-  const asRecorded = (amount, currency) => money(amount, currency, intlLocale());
+  const fmt = (amount, currency) => money(amount, currency || workspaceCurrency, intlLocale());
 
   const load = useCallback(async () => {
     try { const { data: d } = await financeAPI.getLead(leadId); setData(d); setError(''); }
@@ -85,9 +82,9 @@ export default function FinancePanel({ leadId, onChanged }) {
   if (!data) return <p className="text-sm text-gray-400 p-4">Loading…</p>;
 
   const dealWs = data.deal_value ? convertLegacy(Number(data.deal_value)) : data.deal_value;
-  // One collected figure in the workspace currency (payments in other currencies are converted).
-  const totalsWs = data.totals.length ? [data.totals.reduce((a, t) => ({ ...a, net_collected: a.net_collected + toWs(Number(t.net_collected), t.currency), pending: a.pending + toWs(Number(t.pending || 0), t.currency) }), { currency: workspaceCurrency, net_collected: 0, pending: 0 })] : [];
-  const out = outstanding(dealWs, totalsWs, workspaceCurrency);
+  // Keep totals grouped and displayed in the currency recorded by the ledger.
+  const totals = data.totals || [];
+  const out = outstanding(dealWs, totals, workspaceCurrency);
   const cfg = modal && ACTIONS[modal.type];
 
   return (
@@ -109,12 +106,12 @@ export default function FinancePanel({ leadId, onChanged }) {
             </>
           ) : <p className="text-xs text-gray-500">Not booked yet. It is frozen when the lead is marked Won with a price.</p>}
         </div>
-        {totalsWs.length === 0 && <div className="flex-1 min-w-[140px] bg-green-50 rounded-lg px-3 py-2"><p className="text-[10px] text-gray-500">Collected</p><p className="text-sm font-bold text-green-700">{fmt(0, workspaceCurrency)}</p></div>}
-        {totalsWs.map((t) => (
+        {totals.length === 0 && <div className="flex-1 min-w-[140px] bg-green-50 rounded-lg px-3 py-2"><p className="text-[10px] text-gray-500">Collected ({workspaceCurrency}, net of refunds)</p><p className="text-sm font-bold text-green-700">{fmt(0, workspaceCurrency)}</p></div>}
+        {totals.map((t) => (
           <div key={t.currency} className="flex-1 min-w-[160px] bg-green-50 rounded-lg px-3 py-2">
             <p className="text-[10px] text-gray-500">Collected ({t.currency}, net of refunds)</p>
-            <p className="text-sm font-bold text-green-700">{fmt(t.net_collected, t.currency)}</p>
-            {t.pending > 0 && <p className="text-[10px] text-gray-500">+ {fmt(t.pending, t.currency)} pending (not counted)</p>}
+            <p className="text-sm font-bold text-green-700">{money(t.net_collected, t.currency, intlLocale())}</p>
+            {t.pending > 0 && <p className="text-[10px] text-gray-500">+ {money(t.pending, t.currency, intlLocale())} pending (not counted)</p>}
           </div>
         ))}
         <div className="flex-1 min-w-[140px] bg-amber-50 rounded-lg px-3 py-2">
@@ -139,7 +136,7 @@ export default function FinancePanel({ leadId, onChanged }) {
                   <tr key={p.id} className={`border-b align-middle ${counted ? '' : 'text-gray-400'}`}>
                     <td className="py-2 pr-3 whitespace-nowrap">{dateLabel(p)}</td>
                     <td className="py-2 pr-3">{KIND_LABEL[p.kind]}{p.replaces_id && <span className="block text-[10px] text-gray-400">replaces an earlier entry</span>}</td>
-                    <td className={`py-2 pr-3 text-right whitespace-nowrap font-medium ${signed < 0 ? 'text-red-600' : ''}`}>{counted && signed < 0 ? '−' : ''}<span title={p.currency !== workspaceCurrency ? `Recorded as ${asRecorded(Math.abs(Number(p.amount)), p.currency)}` : undefined}>{fmt(Math.abs(Number(p.amount)), p.currency)}</span></td>
+                    <td className={`py-2 pr-3 text-right whitespace-nowrap font-medium ${signed < 0 ? 'text-red-600' : ''}`}>{counted && signed < 0 ? '−' : ''}{money(Math.abs(Number(p.amount)), p.currency || workspaceCurrency, intlLocale())}</td>
                     <td className="py-2 pr-3 min-w-[120px]">{[p.method, p.reference].filter(Boolean).join(' · ')}{p.reason && <span className="block text-[10px] text-gray-500">{p.reason}</span>}{p.notes && <span className="block text-[10px] text-gray-500">{p.notes}</span>}</td>
                     <td className="py-2 pr-3">{STATUS_LABEL[p.status]}</td>
                     <td className="py-2 whitespace-nowrap">
