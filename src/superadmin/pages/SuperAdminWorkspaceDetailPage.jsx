@@ -14,7 +14,6 @@ const SuperAdminWorkspaceDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [workspace, setWorkspace] = useState(null);
   const [team, setTeam] = useState([]);
-  const [leads, setLeads] = useState([]);
   const [payments, setPayments] = useState([]);
   const [logs, setLogs] = useState([]);
   const [activityLogsLoading, setActivityLogsLoading] = useState(true);
@@ -25,13 +24,11 @@ const SuperAdminWorkspaceDetailPage = () => {
     Promise.all([
       superAdminAPI.getTenants(),
       superAdminAPI.getUsers(),
-      superAdminAPI.getLeads({ tenant_id: id, limit: 50 }),
       superAdminAPI.getPaymentHistory(),
-    ]).then(([tRes, uRes, lRes, pRes]) => {
+    ]).then(([tRes, uRes, pRes]) => {
       const w = (tRes.data.tenants || []).find(t => String(t.id) === String(id));
       setWorkspace(w || null);
       setTeam((uRes.data.users || []).filter(u => String(u.tenant_id) === String(id)));
-      setLeads(lRes.data.leads || []);
       setPayments((pRes.data.payments || []).filter(p => w && p.workspace === w.name));
     }).catch(console.error).finally(() => setLoading(false));
   }, [id]);
@@ -153,28 +150,9 @@ const SuperAdminWorkspaceDetailPage = () => {
       )}
 
       {tab === 'Leads' && (
-        <div className="bg-white rounded-2xl border overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-[11px] text-gray-400 uppercase border-b">
-              <th className="text-left px-4 py-3 font-semibold">Name</th>
-              <th className="text-left px-4 py-3 font-semibold">Phone</th>
-              <th className="text-left px-4 py-3 font-semibold">Stage</th>
-              <th className="text-left px-4 py-3 font-semibold">Score</th>
-              <th className="text-left px-4 py-3 font-semibold">Assigned To</th>
-            </tr></thead>
-            <tbody>
-              {leads.map(l => (
-                <tr key={l.id} className="border-b last:border-0">
-                  <td className="px-4 py-3 font-medium text-gray-800">{l.name}</td>
-                  <td className="px-4 py-3 text-gray-500">{l.phone}</td>
-                  <td className="px-4 py-3 text-gray-500 capitalize">{l.stage}</td>
-                  <td className="px-4 py-3"><StatusBadge status={l.lead_score} /></td>
-                  <td className="px-4 py-3 text-gray-500">{l.assigned_to_name || '—'}</td>
-                </tr>
-              ))}
-              {!leads.length && <tr><td colSpan={5}><EmptyState message="No leads yet." /></td></tr>}
-            </tbody>
-          </table>
+        <div className="bg-white rounded-2xl p-5 border max-w-xs">
+          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Total Leads</p>
+          <p className="text-3xl font-bold text-gray-900 mt-1">{workspace.lead_count ?? 0}</p>
         </div>
       )}
 
