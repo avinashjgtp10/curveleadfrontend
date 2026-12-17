@@ -32,4 +32,5 @@ export const unknownVariables = (text) => {
 };
 
 // A message with example values filled in, for previews.
-export const fillExamples = (text) => LEAD_VARIABLES.reduce((out, v) => out.replace(new RegExp(v.token.replace(/[{}]/g, '\\$&'), 'gi'), v.example), String(text || ''));
+// Spaces inside the braces ({{ name }}) count as the same variable, matching what the server fills in.
+export const fillExamples = (text) => LEAD_VARIABLES.reduce((out, v) => out.replace(new RegExp(`\\{\\{\\s*${v.key}\\s*\\}\\}`, 'gi'), v.example), String(text || ''));
