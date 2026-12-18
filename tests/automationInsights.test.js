@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stopText, reasonText, timelineLine, currentLine, funnelRows, coverageText } from '../src/utils/automationInsights.js';
+import { stopText, reasonText, timelineLine, currentLine, funnelRows, coverageText, summaryTiles } from '../src/utils/automationInsights.js';
 
 test('stop reasons and stored reasons read in plain language', () => {
   assert.equal(stopText('opted_out'), 'The lead opted out');
@@ -38,4 +38,26 @@ test('the step table never shows made-up numbers for email, and rates handle zer
 test('opt-in coverage is stated honestly', () => {
   assert.equal(coverageText({ total: 0 }), 'No leads yet.');
   assert.equal(coverageText({ total: 10, opted_in: 4, coverage_rate: 40, opted_out: 1, held_for_opt_in: 2 }), '4 of 10 leads (40%) have a WhatsApp opt-in. 1 opted out. 2 are held until they opt in.');
+});
+
+test('the report summary shows the six server counts, with shares of messages sent', () => {
+  const totals = { sent: 8, delivered: 6, read: 2, failed: 1, replied_customers: 3, followups_completed: 4, sequences_completed: 2 };
+  const tiles = summaryTiles(totals, [{ channel: 'whatsapp' }]);
+  assert.deepEqual(tiles.map((t) => [t.label, t.value]), [['Messages sent', '8'], ['Delivered', '6 (75%)'], ['Read', '2 (25%)'], ['Failed', '1'], ['Customers replied', '3'], ['Follow-ups completed', '4']]);
+  assert.equal(tiles.find((t) => t.key === 'failed').tone, 'bad');
+});
+test('nothing sent shows zeros without dividing by zero; no failures is not shown as a problem', () => {
+  const tiles = summaryTiles({ sent: 0, delivered: 0, read: 0, failed: 0, replied_customers: 0, followups_completed: 0 }, []);
+  assert.deepEqual(tiles.map((t) => t.value), ['0', '0', '0', '0', '0', '0']);
+  assert.equal(tiles.find((t) => t.key === 'failed').tone, 'muted');
+});
+test('email-only sequences have no delivery or read data, so those tiles are blank, not zero', () => {
+  const tiles = summaryTiles({ sent: 5, delivered: 0, read: 0, failed: 0, replied_customers: 1, followups_completed: 2 }, [{ channel: 'email' }, { channel: 'email' }]);
+  assert.equal(tiles.find((t) => t.key === 'delivered').value, '–');
+  assert.equal(tiles.find((t) => t.key === 'read').value, '–');
+  assert.equal(tiles.find((t) => t.key === 'sent').value, '5');
+});
+test('older responses without totals produce no summary', () => {
+  assert.deepEqual(summaryTiles(undefined), []);
+  assert.deepEqual(summaryTiles(null), []);
 });
