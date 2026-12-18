@@ -50,10 +50,11 @@ const SuperAdminSubscriptionsPage = () => {
   const [periodEnd, setPeriodEnd] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [loadError, setLoadError] = useState(false);
 
   const load = () => Promise.all([superAdminAPI.getTenants(), superAdminAPI.getPlans()])
-    .then(([tRes, pRes]) => { setTenants(tRes.data.tenants || []); setPlans(pRes.data.plans || []); })
-    .catch(console.error);
+    .then(([tRes, pRes]) => { setTenants(tRes.data.tenants || []); setPlans(pRes.data.plans || []); setLoadError(false); })
+    .catch((e) => { console.error(e); setLoadError(true); });
 
   useEffect(() => { load().finally(() => setLoading(false)); }, []);
 
@@ -66,9 +67,10 @@ const SuperAdminSubscriptionsPage = () => {
   }), [tenants, search, planFilter, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const pageItems = filtered.slice((page - 1) * pageSize, page * pageSize);
-  const start = filtered.length ? (page - 1) * pageSize + 1 : 0;
-  const end = Math.min(page * pageSize, filtered.length);
+  const safePage = Math.min(page, totalPages);
+  const pageItems = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const start = filtered.length ? (safePage - 1) * pageSize + 1 : 0;
+  const end = Math.min(safePage * pageSize, filtered.length);
   const visible = (key) => !hidden.includes(key);
   const toggleColumn = (key) => setHidden(h => (h.includes(key) ? h.filter(k => k !== key) : [...h, key]));
   const visibleCount = 2 + COLUMNS.filter(c => visible(c.key)).length;
@@ -184,7 +186,7 @@ const SuperAdminSubscriptionsPage = () => {
                 </tr>
               ))}
               {!loading && !pageItems.length && (
-                <tr><td colSpan={visibleCount}><EmptyState message="No subscriptions found." /></td></tr>
+                <tr><td colSpan={visibleCount}><EmptyState message={loadError ? 'Could not load subscriptions. Please refresh.' : 'No subscriptions found.'} /></td></tr>
               )}
             </tbody>
           </table>
@@ -201,9 +203,9 @@ const SuperAdminSubscriptionsPage = () => {
             </label>
             <span>Showing {start} – {end} of {filtered.length} results</span>
             <div className="flex items-center gap-2">
-              <button onClick={() => setPage(p => p - 1)} disabled={page <= 1} className="flex items-center gap-1 px-3 py-2 rounded-xl border text-gray-500 disabled:opacity-40"><ChevronLeft size={14} /> Prev</button>
-              <span className="w-9 h-9 rounded-xl bg-gray-900 text-white flex items-center justify-center font-semibold">{page}</span>
-              <button onClick={() => setPage(p => p + 1)} disabled={page >= totalPages} className="flex items-center gap-1 px-3 py-2 rounded-xl border text-gray-500 disabled:opacity-40">Next <ChevronRight size={14} /></button>
+              <button onClick={() => setPage(safePage - 1)} disabled={safePage <= 1} className="flex items-center gap-1 px-3 py-2 rounded-xl border text-gray-500 disabled:opacity-40"><ChevronLeft size={14} /> Prev</button>
+              <span className="w-9 h-9 rounded-xl bg-gray-900 text-white flex items-center justify-center font-semibold">{safePage}</span>
+              <button onClick={() => setPage(safePage + 1)} disabled={safePage >= totalPages} className="flex items-center gap-1 px-3 py-2 rounded-xl border text-gray-500 disabled:opacity-40">Next <ChevronRight size={14} /></button>
             </div>
           </div>
         )}

@@ -9,9 +9,10 @@ const SuperAdminLeadsPage = () => {
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState({ totals: { total: 0, active: 0, converted: 0, lost: 0 }, organizations: [], users: [] });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
-    superAdminAPI.getLeadsSummary().then(({ data }) => setSummary(data)).catch(console.error);
+    superAdminAPI.getLeadsSummary().then(({ data }) => setSummary(data)).catch((e) => { console.error(e); setError(true); });
     superAdminAPI.getLeads({ page: 1, limit: 1 })
       .then(({ data }) => setTotal(data.total || 0))
       .catch(console.error)
@@ -23,6 +24,8 @@ const SuperAdminLeadsPage = () => {
   return (
     <div className="max-w-7xl mx-auto space-y-4">
       <PageHeader title="Leads" subtitle="View lead counts across every organization on the platform." />
+
+      {error && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">Could not load the lead summary, so the figures below may be incomplete.</div>}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard label="Total Leads" value={totals.total} icon={Users} cls="bg-indigo-50 text-indigo-600" />

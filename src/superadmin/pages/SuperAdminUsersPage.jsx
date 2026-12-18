@@ -10,6 +10,7 @@ import Modal from '../components/ui/Modal';
 import StatusBadge from '../components/StatusBadge';
 import EmptyState from '../../components/ui/EmptyState';
 import { useConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { useToast } from '../../components/ui/Toast';
 import { superAdminAPI } from '../../services/api';
 
 const PAGE_SIZE = 10;
@@ -18,6 +19,7 @@ const ROLE_OPTIONS = ['super_admin', 'admin', 'staff'];
 const SuperAdminUsersPage = () => {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
+  const toast = useToast();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -43,18 +45,27 @@ const SuperAdminUsersPage = () => {
   }), [users, search, roleFilter, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const safePage = Math.min(page, totalPages);
+  const pageItems = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
-  const toggleActive = async (u) => { await superAdminAPI.updateUser(u.id, { is_active: !u.is_active }); load(); };
+  // Runs a mutation, surfaces failures as a toast, and always refreshes the list.
+  const mutate = async (fn, failMsg) => {
+    try { await fn(); return true; }
+    catch (err) { toast.error(err.response?.data?.error || failMsg); return false; }
+    finally { load(); }
+  };
+
+  const toggleActive = (u) => mutate(() => superAdminAPI.updateUser(u.id, { is_active: !u.is_active }), 'Could not update the user.');
 
   const handleDelete = async (u) => {
     if (!await confirm({ title: `Remove ${u.name}?`, confirmText: 'Remove' })) return;
-    await superAdminAPI.deleteUser(u.id);
-    load();
+    await mutate(() => superAdminAPI.deleteUser(u.id), 'Could not remove the user.');
   };
 
-  const openEditRole = (u) => { setRoleModal(u); setNewRole(u.role); };
-  const saveRole = async () => { await superAdminAPI.updateUser(roleModal.id, { role: newRole }); setRoleModal(null); load(); };
+  const openEditRole = (u) => { setRoleModal(u); setNewRole(u.role || 'staff'); };
+  const saveRole = async () => {
+    if (await mutate(() => superAdminAPI.updateUser(roleModal.id, { role: newRole }), 'Could not update the role.')) setRoleModal(null);
+  };
 
   return (
     <div className="max-w-7xl mx-auto space-y-4">
@@ -89,10 +100,10 @@ const SuperAdminUsersPage = () => {
                   <td className="px-4 py-3 font-medium text-gray-800">{u.name}</td>
                   <td className="px-4 py-3 text-gray-500">{u.email}</td>
                   <td className="px-4 py-3 text-gray-500">{u.tenant_name || '—'}</td>
-                  <td className="px-4 py-3 text-gray-500 capitalize">{u.role.replace('_', ' ')}</td>
+                  <td className="px-4 py-3 text-gray-500 capitalize">{(u.role || '—').replace('_', ' ')}</td>
                   <td className="px-4 py-3"><StatusBadge status={u.is_active ? 'Active' : 'Inactive'} /></td>
                   <td className="px-4 py-3 text-gray-400">{u.last_login ? new Date(u.last_login).toLocaleDateString('en-IN') : '—'}</td>
-                  <td className="px-4 py-3 text-gray-400">{new Date(u.created_at).toLocaleDateString('en-IN')}</td>
+                  <td className="px-4 py-3 text-gray-400">{u.created_at ? new Date(u.created_at).toLocaleDateString('en-IN') : '—'}</td>
                   <td className="px-4 py-3">
                     <ActionMenu items={[
                       { label: 'Edit Role', icon: Edit2, onClick: () => openEditRole(u) },
@@ -112,7 +123,7 @@ const SuperAdminUsersPage = () => {
           </table>
         </div>
 
-        {!loading && <Pagination page={page} totalPages={totalPages} onChange={setPage} totalItems={filtered.length} pageSize={PAGE_SIZE} />}
+        {!loading && <Pagination page={safePage} totalPages={totalPages} onChange={setPage} totalItems={filtered.length} pageSize={PAGE_SIZE} />}
       </div>
 
       {roleModal && (

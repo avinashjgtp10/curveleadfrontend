@@ -87,7 +87,7 @@ const SuperAdminWorkspacesPage = () => {
       superAdminAPI.getLeads({ tenant_id: t.id, page: 1, limit: 5 }).catch(() => null),
       superAdminAPI.getCampaigns({ tenant_id: t.id, page: 1, limit: CAMPAIGN_FETCH_LIMIT }).catch(() => null),
     ]).then(([uRes, lRes, cRes]) => setDrawerData({
-      users: (uRes?.data?.users || []).filter(u => u.tenant_id === t.id),
+      users: (uRes?.data?.users || []).filter(u => String(u.tenant_id) === String(t.id)),
       leads: lRes?.data?.leads || [],
       campaigns: cRes?.data?.campaigns || [],
       campaignTotal: cRes?.data?.total || 0,
@@ -130,19 +130,28 @@ const SuperAdminWorkspacesPage = () => {
   };
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const pageItems = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const safePage = Math.min(page, totalPages);
+  const pageItems = sorted.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const count = (status) => tenants.filter(t => t.subscription_status === status).length;
 
   const setStatus = async (t, subscription_status) => {
-    await superAdminAPI.updateTenant(t.id, { subscription_status });
-    if (selected?.id === t.id) setSelected({ ...selected, subscription_status });
+    try {
+      await superAdminAPI.updateTenant(t.id, { subscription_status });
+      if (selected?.id === t.id) setSelected({ ...selected, subscription_status });
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not update the organization status.');
+    }
     load();
   };
 
   const openChangePlan = (t) => { setPlanModal(t); setNewPlanId(plans.find(p => p.name === t.plan_name)?.id || ''); };
   const saveChangePlan = async () => {
-    await superAdminAPI.updateTenant(planModal.id, { plan_id: newPlanId });
-    setPlanModal(null);
+    try {
+      await superAdminAPI.updateTenant(planModal.id, { plan_id: newPlanId });
+      setPlanModal(null);
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not change the plan.');
+    }
     load();
   };
 
