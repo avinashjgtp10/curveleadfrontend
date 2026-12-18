@@ -8,8 +8,6 @@ import SearchHighlight from '../components/ui/SearchHighlight';
 import { sourceLabel } from '../utils/leadData.js';
 import { parsePhoneNumberFromString, getCountryCallingCode, getCountries } from 'libphonenumber-js';
 import { workspaceCountry } from '../utils/locale';
-import PhoneField from '../components/ui/PhoneField';
-import { PHONE_COUNTRIES } from '../utils/phoneField';
 import { formatDateTime, toDateTimeInput, parseTimestamp } from '../utils/dateTime.js';
 import { formatLeadTime, leadZone, countryName, countryFlag } from '../utils/leadTime.js';
 import LeadPlaceFields from '../components/lead/LeadPlaceFields.jsx';
@@ -125,6 +123,7 @@ const LEADS_COLUMNS = [
   { key: 'assigned_to', label: 'Owner', defaultOn: true },
 ];
 // Country picker for Add lead; the workspace's own country is listed first.
+const PHONE_COUNTRIES = ['IN', 'AE', 'SA', 'QA', 'OM', 'KW', 'BH', 'US', 'GB', 'CA', 'AU', 'SG', 'MY', 'NP', 'LK', 'BD'];
 // Every country for the Leads filter: the common ones first, then the rest A-Z.
 const FILTER_COUNTRIES = [...PHONE_COUNTRIES, ...getCountries().filter(c => !PHONE_COUNTRIES.includes(c)).sort((a, b) => countryName(a).localeCompare(countryName(b)))]
   .map(c => ({ value: c, label: `${countryFlag(c)} ${countryName(c)}${c === 'AE' ? ' (Dubai, Abu Dhabi)' : ''}`.trim() }));
@@ -1764,10 +1763,24 @@ const LeadsPage = () => {
               </div>
               <div>
                 <label htmlFor="new-lead-phone" className="block text-xs text-gray-500 mb-1">Phone <span className="text-red-500">*</span></label>
-                <PhoneField id="new-lead-phone" inputRef={newLeadPhoneRef} country={newLeadCountry} value={newLead.phone}
-                  onCountry={c => { setNewLeadCountry(c); setNewLeadErrors(er => ({ ...er, phone: undefined })); }}
-                  onValue={v => { setNewLead({ ...newLead, phone: v }); setNewLeadErrors(er => ({ ...er, phone: undefined })); }}
-                  onBlur={checkPhoneDuplicate} error={newLeadErrors.phone} />
+                <div className="flex gap-2">
+                  <select aria-label="Country code" value={newLeadCountry} onChange={e => { setNewLeadCountry(e.target.value); setNewLeadErrors(er => ({ ...er, phone: undefined })); }}
+                    className="px-2 py-2.5 border rounded-lg text-sm bg-white w-28 shrink-0">
+                    {PHONE_COUNTRIES.map(c => <option key={c} value={c}>{c} +{getCountryCallingCode(c)}</option>)}
+                  </select>
+                  <input id="new-lead-phone" ref={newLeadPhoneRef} type="tel" inputMode="tel" placeholder="98765 43210" value={newLead.phone}
+                    onChange={e => { setNewLead({ ...newLead, phone: e.target.value }); setNewLeadErrors(er => ({ ...er, phone: undefined })); }}
+                    onBlur={checkPhoneDuplicate}
+                    aria-invalid={!!newLeadErrors.phone}
+                    className={`flex-1 min-w-0 px-3 py-2.5 border rounded-lg text-sm ${newLeadErrors.phone ? 'border-red-400' : ''}`} />
+                </div>
+                {newLeadErrors.phone
+                  ? (
+                    <p className="text-xs text-red-500 mt-1" role="alert">
+                      {newLeadErrors.phone}
+                    </p>
+                  )
+                  : <p className="text-xs text-gray-600 mt-1">Pick the country, then type the number. A number starting with + uses its own code.</p>}
                 <label className="mt-2 flex items-start gap-2 text-xs text-gray-600 cursor-pointer">
                   <input type="checkbox" checked={!!newLead.whatsapp_opt_in} onChange={e => setNewLead({ ...newLead, whatsapp_opt_in: e.target.checked })}
                     className="mt-0.5 rounded border-gray-300 text-brand-600 focus:ring-brand-500" />

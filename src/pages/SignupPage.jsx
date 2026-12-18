@@ -3,9 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Eye, EyeOff, ArrowLeft, ArrowRight, CheckCircle } from 'lucide-react';
 import BrandLogo from '../components/ui/BrandLogo';
-import PhoneField from '../components/ui/PhoneField';
-import { validatePhone, defaultPhoneCountry } from '../utils/phoneField';
-import { workspaceCountry } from '../utils/locale';
 
 const businessTypes = [
   { id: 'lead_management', icon: '🎯', name: 'Lead Management', desc: 'Agencies, freelancers, sales' },
@@ -23,7 +20,6 @@ const SignupPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [phoneCountry, setPhoneCountry] = useState(() => defaultPhoneCountry(workspaceCountry()));
   const [form, setForm] = useState({
     businessType: '', businessName: '', name: '', email: '', phone: '', password: '',
   });
@@ -41,8 +37,7 @@ const SignupPage = () => {
     if (!form.name.trim()) errors.name = 'Your name is required';
     if (!form.email.trim()) errors.email = 'Email is required';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errors.email = 'Enter a valid email address';
-    const phoneCheck = validatePhone(form.phone, phoneCountry, { required: false });
-    if (phoneCheck.error) errors.phone = phoneCheck.error;
+    if (form.phone.trim() && form.phone.replace(/\D/g, '').length < 3) errors.phone = 'Enter a valid phone number (at least 3 digits)';
     if (!form.password) errors.password = 'Password is required';
     else if (form.password.length < 6) errors.password = 'Password must be at least 6 characters';
     setFieldErrors(errors);
@@ -51,7 +46,7 @@ const SignupPage = () => {
     setLoading(true);
     setError('');
     try {
-      await signup({ ...form, phone: phoneCheck.number });
+      await signup(form);
       navigate('/dashboard');
     } catch (err) {
       setError(err.response?.data?.error || 'Signup failed.');
@@ -138,9 +133,10 @@ const SignupPage = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
-                  <PhoneField country={phoneCountry} value={form.phone} error={fieldErrors.phone}
-                    onCountry={c => { setPhoneCountry(c); setFieldErrors(er => ({ ...er, phone: undefined })); }}
-                    onValue={v => updateField('phone', v)} />
+                  <input type="tel" value={form.phone}
+                    onChange={e => updateField('phone', e.target.value)}
+                    className={`w-full px-3 py-2.5 border rounded-lg text-sm focus:ring-2 focus:ring-brand-500 ${fieldErrors.phone ? 'border-red-500' : 'border-gray-300'}`} />
+                  {fieldErrors.phone && <p className="text-xs text-red-500 mt-1">{fieldErrors.phone}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Password <span className="text-red-500">*</span></label>
