@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { X, Plus, Trash2, Clock, ChevronUp, ChevronDown, Zap, MessageCircle, Mail, Settings2 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { X, Plus, Trash2, Clock, ChevronUp, ChevronDown, Zap, MessageCircle, Mail, Settings2, Sparkles } from 'lucide-react';
 import { DELAY_UNIT_MINUTES, describeDelay, unitFor, delayValue } from '../../utils/delay';
 import { TEMPLATE_FIELD_OPTIONS, unknownVariables, fillExamples } from '../../utils/leadVariables';
 import { stepSentence, previewTemplateBody, usesAdvanced } from '../../utils/sequenceSteps';
@@ -38,11 +39,11 @@ function StepCard({ idx, count, step, form, updateStep, removeStep, moveStep, ap
   const Icon = step.channel === 'email' ? Mail : MessageCircle;
   const n = idx + 1;
   return (
-    <div className="border rounded-xl bg-white shadow-sm">
-      <div className="flex items-start justify-between gap-2 px-3 pt-3">
+    <div className="border border-gray-200 rounded-2xl bg-white shadow-sm overflow-hidden">
+      <div className="flex items-start justify-between gap-2 px-4 py-3 bg-gray-50/80 border-b border-gray-100">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">Step {n}</p>
-          <p className="text-sm font-semibold text-gray-800 flex items-center gap-1.5"><Icon size={14} className="text-brand-600 shrink-0" /><span>{stepSentence(step, idx, { stopOnReply })}</span></p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-700">Step {n} <span className="text-gray-400 normal-case tracking-normal">· {step.channel === 'email' ? 'Email' : 'WhatsApp'}</span></p>
+          <p className="text-sm font-semibold text-gray-800 flex items-center gap-1.5 mt-0.5"><Icon size={14} className="text-brand-600 shrink-0" /><span>{stepSentence(step, idx, { stopOnReply })}</span></p>
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
           <button type="button" onClick={() => moveStep(idx, -1)} disabled={idx === 0} aria-label={`Move step ${n} up`} className="p-1 hover:bg-gray-100 rounded disabled:opacity-30"><ChevronUp size={14} /></button>
@@ -51,17 +52,17 @@ function StepCard({ idx, count, step, form, updateStep, removeStep, moveStep, ap
         </div>
       </div>
 
-      <div className="p-3 space-y-3">
+      <div className="p-4 space-y-4">
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="block text-[10px] font-medium text-gray-400 mb-1">Send by</label>
+            <label className="block text-xs font-medium text-gray-600 mb-1.5">Channel</label>
             <select value={step.channel} onChange={(e) => updateStep(idx, { channel: e.target.value, ...(e.target.value === 'email' ? { media: [] } : {}) })} className="w-full px-2.5 py-2 border rounded-lg text-xs bg-white">
               <option value="whatsapp">WhatsApp</option>
               <option value="email">Email</option>
             </select>
           </div>
           <div>
-            <label className="block text-[10px] font-medium text-gray-400 mb-1 flex items-center gap-1"><Clock size={10} /> Wait {idx === 0 ? 'after the sequence starts' : 'after the previous step'}</label>
+            <label className="block text-xs font-medium text-gray-600 mb-1.5 flex items-center gap-1"><Clock size={12} /> Wait {idx === 0 ? 'after sequence starts' : 'after previous step'}</label>
             <div className="flex gap-1.5">
               <input type="number" min="0" value={delayValue(step)} aria-label={`Step ${n} wait`}
                 onChange={(e) => updateStep(idx, { delay_unit: unitFor(step), delay_minutes: (parseInt(e.target.value, 10) || 0) * DELAY_UNIT_MINUTES[unitFor(step)] })}
@@ -172,26 +173,30 @@ export default function SequenceEditor({
   editing, form, setForm, errors, setErrors, updateStep, addStep, removeStep, moveStep,
   triggers, triggerHint, approvedTemplates, messageTemplates, otherSequences, optIn, onSave, onClose,
 }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div role="dialog" aria-modal="true" aria-label={editing ? 'Edit sequence' : 'New sequence'} className="bg-white rounded-2xl p-5 w-full max-w-3xl max-h-[88vh] overflow-y-auto shadow-xl">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-bold text-base">{editing ? 'Edit Sequence' : 'New Sequence'}</h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500"><X size={18} /></button>
+  return createPortal((
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-gray-950/40 p-3 sm:p-5">
+      <div role="dialog" aria-modal="true" aria-label={editing ? 'Edit sequence' : 'New sequence'} className="bg-white rounded-2xl w-full max-w-3xl max-h-[92vh] overflow-hidden shadow-2xl flex flex-col">
+        <div className="flex items-start justify-between gap-4 px-5 py-4 sm:px-6 border-b border-gray-100 bg-white">
+          <div><div className="flex items-center gap-2 text-brand-700"><Sparkles size={15} /><span className="text-[11px] font-bold uppercase tracking-wider">WhatsApp automation</span></div>
+          <h3 className="font-bold text-lg text-gray-900 mt-1">{editing ? 'Edit sequence' : 'Create a sequence'}</h3><p className="text-xs text-gray-500 mt-1">Set a trigger, write your message, then choose when follow-ups stop.</p></div>
+          <button type="button" onClick={onClose} aria-label="Close" className="p-2 hover:bg-gray-100 rounded-xl text-gray-500"><X size={18} /></button>
         </div>
 
-        <div className="space-y-3">
+        <div className="overflow-y-auto px-5 py-5 sm:px-6 space-y-5">
+          <section className="rounded-2xl border border-gray-200 p-4 sm:p-5 space-y-3">
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Name <span className="text-red-500">*</span></label>
+            <label className="block text-xs font-semibold text-gray-700 mb-1.5">Sequence name <span className="text-red-500">*</span></label>
             <input value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); if (errors.name) setErrors((er) => ({ ...er, name: undefined })); }}
-              className={`w-full px-3 py-2.5 border rounded-lg text-sm ${errors.name ? 'border-red-500' : ''}`} placeholder="e.g. New Lead Intro Sequence" />
+              className={`w-full px-3 py-2.5 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-100 ${errors.name ? 'border-red-500' : 'border-gray-200'}`} placeholder="e.g. Welcome new leads" />
             {errors.name && <p className="text-xs text-red-500 mt-1">{errors.name}</p>}
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Description</label>
-            <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full px-3 py-2.5 border rounded-lg text-sm" placeholder="Optional — what this sequence is for" />
+            <label className="block text-xs font-semibold text-gray-700 mb-1.5">Description <span className="font-normal text-gray-400">(optional)</span></label>
+            <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-100" placeholder="What should this follow-up achieve?" />
           </div>
+          </section>
 
+          <section className="rounded-2xl border border-gray-200 p-4 sm:p-5"><div className="mb-4"><h4 className="text-sm font-bold text-gray-900">Message journey</h4><p className="text-xs text-gray-500 mt-1">Add one or more messages. Each step can use WhatsApp or email.</p></div>
           <ol className="relative border-l-2 border-brand-100 ml-3 pl-6 space-y-4 pt-1">
             <li className="relative">
               <span className="absolute -left-[34px] top-3 w-5 h-5 rounded-full bg-brand-600 text-white flex items-center justify-center"><Zap size={11} /></span>
@@ -211,13 +216,14 @@ export default function SequenceEditor({
             ))}
             <li className="relative">
               <span className="absolute -left-[30px] top-1 w-3 h-3 rounded-full bg-brand-200" />
-              <button type="button" onClick={addStep} className="flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:text-brand-700"><Plus size={13} /> Add a step</button>
+              <button type="button" onClick={addStep} className="flex items-center gap-2 text-sm font-semibold text-brand-700 hover:text-brand-800 rounded-xl border border-dashed border-brand-200 px-4 py-3 hover:bg-brand-50"><Plus size={15} /> Add another message</button>
             </li>
           </ol>
           {errors.steps && <p className="text-xs text-red-500">{errors.steps}</p>}
+          </section>
 
-          <fieldset className="border rounded-xl p-3 space-y-2">
-            <legend className="text-sm font-semibold">When it stops, and when it runs</legend>
+          <fieldset className="border border-gray-200 rounded-2xl p-4 sm:p-5 space-y-2">
+            <legend className="text-sm font-bold text-gray-900 px-1">Run and stop rules</legend>
             <CheckRow checked={!!form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
               label="Turn this sequence on" hint="Leave it off to save a draft. Nothing is sent while a sequence is off; you can turn it on whenever you are ready." />
             {[
@@ -230,15 +236,14 @@ export default function SequenceEditor({
             ))}
             <p className="text-xs text-gray-600">Opt-out always stops sending. Manual pause suspends sending until resumed.</p>
           </fieldset>
-          <SequenceReview form={form} templates={approvedTemplates} optIn={optIn} triggers={triggers} />
-          <VariableHelp />
+          <details className="rounded-2xl border border-gray-200 px-4 py-3"><summary className="cursor-pointer text-sm font-semibold text-gray-800">Review setup and message variables</summary><div className="pt-3 space-y-3"><SequenceReview form={form} templates={approvedTemplates} optIn={optIn} triggers={triggers} /><VariableHelp /></div></details>
         </div>
 
-        <div className="flex justify-end gap-2 mt-4">
-          <button type="button" onClick={onClose} className="px-4 py-2 text-sm border rounded-lg hover:bg-gray-50">Cancel</button>
-          <button type="button" onClick={onSave} className="px-4 py-2 text-sm bg-brand-600 text-white rounded-lg font-semibold hover:bg-brand-700">{editing ? 'Update' : 'Create'}</button>
+        <div className="flex items-center justify-between gap-3 px-5 py-4 sm:px-6 border-t border-gray-100 bg-white"><span className="text-xs text-gray-500">{form.is_active ? 'Sequence will be active after saving.' : 'Saved as a draft until you turn it on.'}</span>
+          <div className="flex justify-end gap-2 shrink-0"><button type="button" onClick={onClose} className="px-4 py-2.5 text-sm border border-gray-200 rounded-xl hover:bg-gray-50">Cancel</button>
+          <button type="button" onClick={onSave} className="px-5 py-2.5 text-sm bg-brand-600 text-white rounded-xl font-semibold hover:bg-brand-700 shadow-sm">{editing ? 'Save changes' : 'Create sequence'}</button></div>
         </div>
       </div>
     </div>
-  );
+  ), document.body);
 }
