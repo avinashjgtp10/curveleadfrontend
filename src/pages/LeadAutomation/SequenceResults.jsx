@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { automationAPI } from '../../services/api';
 import { sequenceStatus } from '../../utils/sequenceStatus';
-import { funnelRows, coverageText, stopText, reasonText } from '../../utils/automationInsights';
+import { funnelRows, coverageText, stopText, reasonText, summaryTiles } from '../../utils/automationInsights';
 import { parseFailure } from '../../utils/failureReason';
 
 const TONE = { ok: 'bg-green-50 text-green-700', warn: 'bg-amber-50 text-amber-800', bad: 'bg-red-50 text-red-700', muted: 'bg-gray-100 text-gray-600' };
@@ -49,6 +49,20 @@ export default function SequenceResults({ sequence, onClose }) {
                 <p className="text-xs text-gray-600">{Object.entries(data.enrolled.by_status).map(([k, v]) => `${v} ${(STATUS_WORD[k] || k).toLowerCase()}`).join(' · ')} · {data.enrolled.completion_rate}% finished every step</p>
               )}
             </section>
+
+            {data.totals && (
+              <section aria-label="Totals">
+                <h4 className="text-sm font-semibold mb-1">Totals for this period</h4>
+                <dl className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {summaryTiles(data.totals, data.steps).map((t) => (
+                    <div key={t.key} className={`rounded-lg px-3 py-2 ${TONE[t.tone]}`}>
+                      <dt className="text-[11px]">{t.label}</dt>
+                      <dd className="text-base font-bold">{t.value}</dd>
+                    </div>))}
+                </dl>
+                <p className="text-[11px] text-gray-400 mt-1">Counted from the messages and replies on record. Follow-ups are messages after the first step. {data.totals.sequences_completed} of {data.enrolled.total} leads finished every step.</p>
+              </section>
+            )}
 
             {data.steps.length > 0 && (
               <section aria-label="Steps">

@@ -67,6 +67,24 @@ export const funnelRows = (steps = []) => steps.map((s) => {
     delivered: email ? '–' : pct(s.delivered, s.sent), read: email ? '–' : pct(s.read, s.sent), replied: pct(s.replied, s.sent), failed: s.failed };
 });
 
+// The six headline numbers for a sequence, straight from the server's counts. A share is shown only where it means
+// something (of messages sent); email-only sequences report no delivery or read data, so those tiles say so.
+export const summaryTiles = (totals, steps = []) => {
+  if (!totals) return [];
+  const sent = Number(totals.sent) || 0;
+  const hasWhatsApp = !steps.length || steps.some((s) => s.channel !== 'email');
+  const share = (n) => (hasWhatsApp && sent ? ` (${Math.round(((Number(n) || 0) / sent) * 100)}%)` : '');
+  const count = (n) => Number(n) || 0;
+  return [
+    { key: 'sent', label: 'Messages sent', value: String(count(totals.sent)), tone: 'muted' },
+    { key: 'delivered', label: 'Delivered', value: hasWhatsApp ? `${count(totals.delivered)}${share(totals.delivered)}` : '–', tone: 'ok' },
+    { key: 'read', label: 'Read', value: hasWhatsApp ? `${count(totals.read)}${share(totals.read)}` : '–', tone: 'ok' },
+    { key: 'failed', label: 'Failed', value: String(count(totals.failed)), tone: count(totals.failed) ? 'bad' : 'muted' },
+    { key: 'replied', label: 'Customers replied', value: String(count(totals.replied_customers)), tone: 'ok' },
+    { key: 'followups', label: 'Follow-ups completed', value: String(count(totals.followups_completed)), tone: 'muted' },
+  ];
+};
+
 // One honest sentence on opt-in coverage for the leads in a sequence.
 export const coverageText = (c) => {
   if (!c || !c.total) return 'No leads yet.';
