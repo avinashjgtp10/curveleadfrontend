@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchParts, normalizeHiddenStages, effectiveHiddenStages, createLatestRequest } from '../src/utils/leadSearch.js';
+import { matchParts, normalizeHiddenStages, withDuplicateHidden, effectiveHiddenStages, createLatestRequest } from '../src/utils/leadSearch.js';
 test('one hidden-stage default; explicit preferences preserved and explicit stage remains selectable',()=>{
- assert.deepEqual(normalizeHiddenStages(undefined),['unqualified','lost']);
+ assert.deepEqual(normalizeHiddenStages(undefined),['unqualified','lost','duplicate']);
  assert.deepEqual(normalizeHiddenStages([]),[]);
  assert.deepEqual(normalizeHiddenStages(['WON','won',' Lost ']),['won','lost']);
  assert.deepEqual(effectiveHiddenStages(['won','lost'],'Won'),['lost']);
+ assert.deepEqual(withDuplicateHidden(['unqualified','lost']),['unqualified','lost','duplicate'],'people hiding the old pair also hide Duplicate');
+ assert.deepEqual(withDuplicateHidden(['unqualified','lost','duplicate']),['unqualified','lost','duplicate']);
+ assert.deepEqual(withDuplicateHidden(['lost']),['lost'],'a custom choice is left alone');
+ assert.deepEqual(withDuplicateHidden([]),[],'someone who shows everything keeps doing so');
+ assert.equal(withDuplicateHidden(undefined),undefined);
 });
 test('highlights accented and astral names, literal symbols and formatted phone suffixes safely',()=>{
  const marked=(v,q,phone)=>matchParts(v,q,phone).filter(p=>p.match).map(p=>p.text).join('');
