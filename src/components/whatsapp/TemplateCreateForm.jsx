@@ -1,15 +1,111 @@
-import { initials } from '../../utils/leadData.js';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { whatsappAPI, settingsAPI } from '../../services/api';
-import { CheckCircle, Upload, Sparkles, Trash2, ArrowLeft, Copy, ExternalLink, Image as ImageIcon, Video, FileText as FileIcon, Reply } from 'lucide-react';
+import { CheckCircle, Upload, Sparkles, Trash2, ArrowLeft, Copy, ExternalLink, ChevronDown, Image as ImageIcon, Video, FileText as FileIcon, Reply } from 'lucide-react';
 import { useToast } from '../ui/Toast';
 
 const CATEGORIES = ['MARKETING', 'UTILITY', 'AUTHENTICATION'];
+// Language codes are the ones Meta accepts for templates. English and Indian languages first, then the rest A–Z.
 const LANGUAGES = [
   { value: 'en_US', label: 'English (US)' },
   { value: 'en', label: 'English' },
+  { value: 'en_GB', label: 'English (UK)' },
   { value: 'hi', label: 'Hindi' },
+  { value: 'mr', label: 'Marathi' },
+  { value: 'gu', label: 'Gujarati' },
+  { value: 'ta', label: 'Tamil' },
+  { value: 'te', label: 'Telugu' },
+  { value: 'kn', label: 'Kannada' },
+  { value: 'ml', label: 'Malayalam' },
+  { value: 'bn', label: 'Bengali' },
+  { value: 'pa', label: 'Punjabi' },
+  { value: 'ur', label: 'Urdu' },
+  { value: 'ar', label: 'Arabic' },
+  { value: 'zh_CN', label: 'Chinese (Simplified)' },
+  { value: 'nl', label: 'Dutch' },
+  { value: 'fr', label: 'French' },
+  { value: 'de', label: 'German' },
+  { value: 'id', label: 'Indonesian' },
+  { value: 'it', label: 'Italian' },
+  { value: 'ja', label: 'Japanese' },
+  { value: 'ko', label: 'Korean' },
+  { value: 'ms', label: 'Malay' },
+  { value: 'pt_BR', label: 'Portuguese (Brazil)' },
+  { value: 'pt_PT', label: 'Portuguese (Portugal)' },
+  { value: 'ru', label: 'Russian' },
+  { value: 'es', label: 'Spanish' },
+  { value: 'sw', label: 'Swahili' },
+  { value: 'th', label: 'Thai' },
+  { value: 'tr', label: 'Turkish' },
+  { value: 'vi', label: 'Vietnamese' },
 ];
+const CATEGORY_HINT = {
+  MARKETING: 'Promotions, offers and announcements.',
+  UTILITY: 'Updates about something the customer already did (orders, bookings).',
+  AUTHENTICATION: 'One-time passcodes only.',
+};
+const BODY_MAX = 1024;
+const inputCls = 'w-full px-3 py-2 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-400';
+
+// Language picker that always opens downward and scrolls inside itself. A native <select> opens upward (over the form)
+// when there is little room below it, which hid the fields above.
+const LanguageSelect = ({ id, value, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  const listRef = useRef(null);
+  const index = Math.max(0, LANGUAGES.findIndex(l => l.value === value));
+  const current = LANGUAGES[index];
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  const pick = (v) => { onChange(v); setOpen(false); };
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') setOpen(false);
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = LANGUAGES[Math.min(LANGUAGES.length - 1, Math.max(0, index + (e.key === 'ArrowDown' ? 1 : -1)))];
+      if (!open) setOpen(true); else onChange(next.value);
+    }
+  };
+
+  return (
+    <div ref={box} className="relative" onKeyDown={onKeyDown}>
+      <button id={id} type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(o => !o)}
+        className={`${inputCls} bg-white flex items-center justify-between text-left`}>
+        <span className="truncate">{current.label}</span>
+        <ChevronDown size={16} className={`shrink-0 text-gray-500 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <ul ref={listRef} role="listbox" aria-labelledby={id} className="absolute left-0 right-0 top-full mt-1 z-30 max-h-56 overflow-y-auto bg-white border rounded-xl shadow-lg py-1">
+          {LANGUAGES.map(l => (
+            <li key={l.value} role="option" aria-selected={l.value === value} onClick={() => pick(l.value)}
+              className={`px-3 py-2 text-sm cursor-pointer hover:bg-gray-50 ${l.value === value ? 'bg-brand-50 text-brand-700 font-semibold' : 'text-gray-700'}`}>
+              {l.label}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};
+
+// A titled step so the long form reads as three short parts instead of one wall of fields.
+const Step = ({ n, title, children }) => (
+  <section className="rounded-2xl border border-gray-100 bg-white p-4 space-y-3">
+    <h4 className="flex items-center gap-2 text-sm font-semibold text-gray-900">
+      <span className="w-5 h-5 rounded-full bg-brand-600 text-white text-[11px] flex items-center justify-center">{n}</span>{title}
+    </h4>
+    {children}
+  </section>
+);
+
+// The {{n}} numbers used, sorted and de-duplicated. Meta needs them to run 1, 2, 3… with no gaps.
+const varNumbers = (text) => [...new Set([...String(text || '').matchAll(/\{\{(\d+)\}\}/g)].map(m => parseInt(m[1], 10)))].sort((a, b) => a - b);
 
 const countVars = (text) => {
   if (!text) return 0;
@@ -139,6 +235,12 @@ const TemplateCreateForm = ({ onCreated, onCancel, initial }) => {
       return setCreateError('Name must be lowercase letters, numbers, and underscores only (e.g. order_update).');
     }
     if (!createForm.body_text.trim()) return setCreateError('Body text is required.');
+    if (createForm.body_text.length > BODY_MAX) return setCreateError(`Body text is too long (max ${BODY_MAX} characters).`);
+    const nums = varNumbers(createForm.body_text);
+    if (nums.some((n, i) => n !== i + 1)) return setCreateError('Variables must be numbered in order with no gaps: {{1}}, {{2}}, {{3}}…');
+    if (/^\s*\{\{\d+\}\}|\{\{\d+\}\}\s*$/.test(createForm.body_text)) return setCreateError('Meta rejects a body that starts or ends with a variable. Add some text before the first and after the last {{n}}.');
+    const filledButtons = buttons.filter(b => b.text.trim());
+    if (filledButtons.some(b => b.type === 'URL' && !/^https:\/\/\S+\.\S+/.test((b.url || '').trim()))) return setCreateError('Link buttons need a full https:// address.');
     if (createVarCount > 0 && createExamples.some(e => !e.trim())) {
       return setCreateError('Provide an example value for every {{n}} variable — Meta requires this for review.');
     }
@@ -154,7 +256,7 @@ const TemplateCreateForm = ({ onCreated, onCancel, initial }) => {
         body_text: createForm.body_text,
         examples: createExamples,
         footer_text: createForm.footer_text,
-        buttons: buttons.filter(b => b.text.trim()),
+        buttons: filledButtons,
         ...(headerMedia ? { header_type: headerType, header_handle: headerMedia.handle, header_media_url: headerMedia.url } : {}),
       });
       toast.success(`Template submitted — status: ${data.status}. Meta usually reviews within a few hours.`);
@@ -163,58 +265,62 @@ const TemplateCreateForm = ({ onCreated, onCancel, initial }) => {
     finally { setCreating(false); }
   };
 
+  const bodyLen = createForm.body_text.length;
+  const shownButtons = buttons.filter(b => b.text.trim());
+
   const form = (
     <div className="space-y-4">
-      <div className="space-y-3">
-        <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-3 space-y-2">
-          <label className="flex items-center gap-1.5 text-xs font-semibold text-violet-700">
-            <Sparkles size={13} /> Draft with AI
-          </label>
-          <textarea value={aiBrief} onChange={e => setAiBrief(e.target.value)} rows={2}
-            placeholder="e.g. Festive discount on hair spa for existing customers, ask them to book this week"
-            className="w-full px-3 py-2 border border-violet-200 rounded-lg text-sm bg-white" />
-          <button onClick={handleAiDraft} disabled={drafting}
-            className="w-full py-1.5 bg-violet-600 text-white rounded-lg text-xs font-semibold hover:bg-violet-700 disabled:opacity-50">
-            {drafting ? 'Drafting…' : 'Generate template'}
-          </button>
-          <p className="text-[11px] text-gray-500">Uses the category and language selected below. You can edit everything before it goes to Meta.</p>
-        </div>
+      <div className="rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-white p-4 space-y-2">
+        <label htmlFor="ai-brief" className="flex items-center gap-1.5 text-sm font-semibold text-violet-700">
+          <Sparkles size={15} /> Draft with AI
+        </label>
+        <textarea id="ai-brief" value={aiBrief} onChange={e => setAiBrief(e.target.value)} rows={2}
+          placeholder="e.g. Festive discount on hair spa for existing customers, ask them to book this week"
+          className="w-full px-3 py-2 border border-violet-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-violet-400" />
+        <button type="button" onClick={handleAiDraft} disabled={drafting}
+          className="w-full py-2 bg-violet-600 text-white rounded-xl text-sm font-semibold hover:bg-violet-700 disabled:opacity-50">
+          {drafting ? 'Drafting…' : 'Generate template'}
+        </button>
+        <p className="text-[11px] text-gray-500">Uses the category and language chosen below. You can edit everything before it goes to Meta.</p>
+      </div>
+
+      <Step n={1} title="Basics">
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Template Name</label>
-          <input value={createForm.name}
+          <label htmlFor="tpl-name" className="block text-xs font-medium text-gray-600 mb-1">Template name</label>
+          <input id="tpl-name" value={createForm.name} maxLength={512}
             onChange={e => setCreateForm(f => ({ ...f, name: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') }))}
-            placeholder="e.g. order_update" className="w-full px-3 py-2 border rounded-lg text-sm" />
-          <p className="text-[11px] text-gray-400 mt-1">Lowercase letters, numbers, underscores only — Meta rejects anything else.</p>
+            placeholder="e.g. order_update" className={inputCls} />
+          <p className="text-[11px] text-gray-400 mt-1">Lowercase letters, numbers and underscores only.</p>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Category</label>
-            <select value={createForm.category} onChange={e => setCreateForm(f => ({ ...f, category: e.target.value }))}
-              className="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+            <label htmlFor="tpl-category" className="block text-xs font-medium text-gray-600 mb-1">Category</label>
+            <select id="tpl-category" value={createForm.category} onChange={e => setCreateForm(f => ({ ...f, category: e.target.value }))} className={`${inputCls} bg-white`}>
               {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Language</label>
-            <select value={createForm.language} onChange={e => setCreateForm(f => ({ ...f, language: e.target.value }))}
-              className="w-full px-3 py-2 border rounded-lg text-sm bg-white">
-              {LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
-            </select>
+            <label htmlFor="tpl-language" className="block text-xs font-medium text-gray-600 mb-1">Language</label>
+            <LanguageSelect id="tpl-language" value={createForm.language} onChange={v => setCreateForm(f => ({ ...f, language: v }))} />
           </div>
         </div>
+        <p className="text-[11px] text-gray-500 -mt-1">{CATEGORY_HINT[createForm.category]}</p>
+      </Step>
+
+      <Step n={2} title="Message">
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Header <span className="text-gray-400 font-normal">(optional)</span></label>
+          <label htmlFor="tpl-header" className="block text-xs font-medium text-gray-600 mb-1">Header <span className="text-gray-400 font-normal">(optional)</span></label>
           <div className="flex items-center gap-2">
-            <select value={headerType}
+            <select id="tpl-header" value={headerType}
               onChange={e => { setHeaderType(e.target.value); setHeaderMedia(null); setCreateError(''); }}
-              className="px-2 py-1.5 border rounded-lg text-sm bg-white">
+              className="px-2 py-2 border rounded-xl text-sm bg-white">
               <option value="NONE">None</option>
               <option value="IMAGE">Image</option>
               <option value="VIDEO">Video</option>
               <option value="DOCUMENT">Document</option>
             </select>
             {headerType !== 'NONE' && (
-              <label className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 border border-dashed rounded-lg text-xs font-medium cursor-pointer ${headerMedia ? 'border-green-300 text-green-700 bg-green-50' : 'border-gray-300 text-gray-500 hover:bg-gray-50'}`}>
+              <label className={`flex-1 flex items-center justify-center gap-1.5 py-2 border border-dashed rounded-xl text-xs font-medium cursor-pointer ${headerMedia ? 'border-green-300 text-green-700 bg-green-50' : 'border-gray-300 text-gray-500 hover:bg-gray-50'}`}>
                 <input type="file" className="hidden" onChange={handleHeaderFileSelect}
                   accept={headerType === 'IMAGE' ? '.jpg,.jpeg,.png' : headerType === 'VIDEO' ? '.mp4,.3gp' : '.pdf'} />
                 {headerUploading ? 'Uploading…' : headerMedia ? <><CheckCircle size={13} /> {headerMedia.fileName}</> : <><Upload size={13} /> Choose file</>}
@@ -225,10 +331,10 @@ const TemplateCreateForm = ({ onCreated, onCancel, initial }) => {
         {headerType === 'IMAGE' && (
           <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-3 space-y-2">
             <p className="flex items-center gap-1.5 text-xs font-semibold text-violet-700"><Sparkles size={13} /> AI header image</p>
-            <textarea value={imagePrompt} onChange={e => setImagePrompt(e.target.value)} rows={4}
+            <textarea value={imagePrompt} onChange={e => setImagePrompt(e.target.value)} rows={4} aria-label="Image prompt"
               className="w-full px-3 py-2 border border-violet-200 rounded-lg text-xs bg-white" />
             <div className="flex flex-wrap gap-2">
-              <button onClick={copyPrompt} className="px-3 py-1.5 border border-violet-300 rounded-lg text-xs font-semibold text-violet-700 bg-white hover:bg-violet-50 flex items-center gap-1.5">
+              <button type="button" onClick={copyPrompt} className="px-3 py-1.5 border border-violet-300 rounded-lg text-xs font-semibold text-violet-700 bg-white hover:bg-violet-50 flex items-center gap-1.5">
                 <Copy size={12} /> Copy prompt
               </button>
               <a href="https://ideogram.ai" target="_blank" rel="noreferrer"
@@ -236,7 +342,7 @@ const TemplateCreateForm = ({ onCreated, onCancel, initial }) => {
                 <ExternalLink size={12} /> Open Ideogram
               </a>
               {genEnabled && (
-                <button onClick={handleGenerateImages} disabled={generating || imagePrompt.trim().length < 15}
+                <button type="button" onClick={handleGenerateImages} disabled={generating || imagePrompt.trim().length < 15}
                   className="px-3 py-1.5 bg-violet-600 text-white rounded-lg text-xs font-semibold hover:bg-violet-700 disabled:opacity-50">
                   {generating ? 'Generating… (up to a minute)' : 'Generate images'}
                 </button>
@@ -244,9 +350,9 @@ const TemplateCreateForm = ({ onCreated, onCancel, initial }) => {
             </div>
             {businessLogoUrl ? (
               <label className="flex items-center gap-2 text-xs font-medium text-violet-700 cursor-pointer">
-                <input type="checkbox" checked={addLogo} onChange={e => setAddLogo(e.target.checked)} />
+                <input type="checkbox" checked={addLogo} onChange={e => { setAddLogo(e.target.checked); setHeaderMedia(null); }} />
                 <img src={businessLogoUrl} alt="" className="w-4 h-4 rounded object-contain border" />
-                Add my logo to this image
+                Add my logo to this image <span className="text-gray-400 font-normal">(upload the image again after changing this)</span>
               </label>
             ) : (
               <p className="text-[11px] text-gray-400">Upload a business logo in Settings → Business to stamp it on this image automatically.</p>
@@ -254,7 +360,7 @@ const TemplateCreateForm = ({ onCreated, onCancel, initial }) => {
             {generated.length > 0 && (
               <div className="grid grid-cols-2 gap-2">
                 {generated.map((img, i) => (
-                  <button key={i} onClick={() => useGeneratedImage(img)} disabled={headerUploading}
+                  <button type="button" key={i} onClick={() => useGeneratedImage(img)} disabled={headerUploading}
                     className="rounded-lg overflow-hidden border-2 border-transparent hover:border-violet-500 disabled:opacity-50">
                     <img src={`data:${img.mime};base64,${img.base64}`} alt={`Option ${i + 1}`} className="w-full" />
                   </button>
@@ -263,107 +369,109 @@ const TemplateCreateForm = ({ onCreated, onCancel, initial }) => {
             )}
             <p className="text-[11px] text-gray-500">
               {genEnabled
-                ? 'Pick an option to use it as the header. Or generate on ideogram.ai yourself and upload the file with "Choose file" above.'
-                : 'Paste this prompt into Ideogram, download the image as PNG or JPG, then upload it with "Choose file" above. One-click generation appears here once an Ideogram API key is added on the server.'}
+                ? 'Pick an option to use it as the header, or generate on ideogram.ai yourself and upload the file with "Choose file".'
+                : 'Paste this prompt into Ideogram, download the image as PNG or JPG, then upload it with "Choose file". One-click generation appears here once an Ideogram API key is added on the server.'}
             </p>
           </div>
         )}
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Body Text</label>
-          <textarea value={createForm.body_text} onChange={e => setCreateForm(f => ({ ...f, body_text: e.target.value }))}
-            rows={4} placeholder={'Hi {{1}}, your order is on its way. Track it here: {{2}}'}
-            className="w-full px-3 py-2 border rounded-lg text-sm font-mono" />
-          <p className="text-[11px] text-gray-400 mt-1">Use <code className="bg-gray-100 px-1 rounded">{'{{1}}'}</code>, <code className="bg-gray-100 px-1 rounded">{'{{2}}'}</code>... for variables.</p>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Footer <span className="text-gray-400 font-normal">(optional, max 60)</span></label>
-          <input value={createForm.footer_text} maxLength={60}
-            onChange={e => setCreateForm(f => ({ ...f, footer_text: e.target.value }))}
-            placeholder="e.g. Reply STOP to opt out" className="w-full px-3 py-2 border rounded-lg text-sm" />
-        </div>
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-600">Buttons <span className="text-gray-400 font-normal">(optional, max 3)</span></label>
-            {buttons.length < 3 && (
-              <button onClick={() => setButtons(b => [...b, { type: 'QUICK_REPLY', text: '' }])}
-                className="text-xs text-brand-600 font-medium hover:underline">+ Add button</button>
-            )}
+          <div className="flex items-center justify-between mb-1">
+            <label htmlFor="tpl-body" className="text-xs font-medium text-gray-600">Body text</label>
+            <span className={`text-[11px] ${bodyLen > BODY_MAX ? 'text-red-600 font-semibold' : 'text-gray-400'}`}>{bodyLen}/{BODY_MAX}</span>
           </div>
-          {buttons.map((b, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <select value={b.type} onChange={e => setButtons(prev => prev.map((x, idx) => idx === i ? { ...x, type: e.target.value } : x))}
-                className="px-2 py-1.5 border rounded-lg text-xs bg-white">
-                <option value="QUICK_REPLY">Quick reply</option>
-                <option value="URL">Link</option>
-              </select>
-              <input value={b.text} maxLength={25} placeholder="Button text"
-                onChange={e => setButtons(prev => prev.map((x, idx) => idx === i ? { ...x, text: e.target.value } : x))}
-                className="flex-1 min-w-0 px-2 py-1.5 border rounded-lg text-sm" />
-              {b.type === 'URL' && (
-                <input value={b.url || ''} placeholder="https://…"
-                  onChange={e => setButtons(prev => prev.map((x, idx) => idx === i ? { ...x, url: e.target.value } : x))}
-                  className="flex-1 min-w-0 px-2 py-1.5 border rounded-lg text-sm" />
-              )}
-              <button onClick={() => setButtons(prev => prev.filter((_, idx) => idx !== i))} className="p-1 text-gray-400 hover:text-red-500"><Trash2 size={14} /></button>
-            </div>
-          ))}
+          <textarea id="tpl-body" value={createForm.body_text} onChange={e => setCreateForm(f => ({ ...f, body_text: e.target.value }))}
+            rows={4} placeholder={'Hi {{1}}, your order is on its way. Track it here: {{2}}'}
+            className={`${inputCls} font-mono`} />
+          <p className="text-[11px] text-gray-400 mt-1">Use <code className="bg-gray-100 px-1 rounded">{'{{1}}'}</code>, <code className="bg-gray-100 px-1 rounded">{'{{2}}'}</code>… for details that change per person.</p>
+        </div>
+        {createVarCount > 0 && (
+          <div className="space-y-2 rounded-xl bg-gray-50 p-3">
+            <p className="text-xs font-medium text-gray-600">Example values <span className="font-normal text-gray-400">(Meta needs these to review it)</span></p>
+            {createExamples.map((ex, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <span className="text-xs font-mono bg-white border px-1.5 py-1 rounded shrink-0">{`{{${i + 1}}}`}</span>
+                <input value={ex} onChange={e => setCreateExamples(prev => prev.map((v, idx) => idx === i ? e.target.value : v))}
+                  aria-label={`Example for variable ${i + 1}`} placeholder="e.g. Priya" className="flex-1 px-2 py-1.5 border rounded-lg text-sm bg-white" />
+              </div>
+            ))}
+          </div>
+        )}
+        <div>
+          <label htmlFor="tpl-footer" className="block text-xs font-medium text-gray-600 mb-1">Footer <span className="text-gray-400 font-normal">(optional, max 60)</span></label>
+          <input id="tpl-footer" value={createForm.footer_text} maxLength={60}
+            onChange={e => setCreateForm(f => ({ ...f, footer_text: e.target.value }))}
+            placeholder="e.g. Reply STOP to opt out" className={inputCls} />
         </div>
         {imageIdea && (
           <p className="text-[11px] text-violet-700 bg-violet-50 rounded-lg px-3 py-2">
             <span className="font-semibold">Header image idea:</span> {imageIdea}
             {headerType !== 'IMAGE' && (
-              <button onClick={() => setHeaderType('IMAGE')} className="ml-2 font-semibold underline">Make an image header</button>
+              <button type="button" onClick={() => setHeaderType('IMAGE')} className="ml-2 font-semibold underline">Make an image header</button>
             )}
           </p>
         )}
+      </Step>
 
-        {createVarCount > 0 && (
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-gray-600">Example values <span className="font-normal text-gray-400">(required by Meta for review)</span></p>
-            {createExamples.map((ex, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <span className="text-xs font-mono bg-gray-100 px-1.5 py-1 rounded shrink-0">{`{{${i + 1}}}`}</span>
-                <input value={ex} onChange={e => setCreateExamples(prev => prev.map((v, idx) => idx === i ? e.target.value : v))}
-                  placeholder="e.g. Priya" className="flex-1 px-2 py-1.5 border rounded-lg text-sm" />
-              </div>
-            ))}
+      <Step n={3} title="Buttons (optional)">
+        {buttons.map((b, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <select value={b.type} aria-label="Button type" onChange={e => setButtons(prev => prev.map((x, idx) => idx === i ? { ...x, type: e.target.value } : x))}
+              className="px-2 py-1.5 border rounded-lg text-xs bg-white">
+              <option value="QUICK_REPLY">Quick reply</option>
+              <option value="URL">Link</option>
+            </select>
+            <input value={b.text} maxLength={25} placeholder="Button text" aria-label="Button text"
+              onChange={e => setButtons(prev => prev.map((x, idx) => idx === i ? { ...x, text: e.target.value } : x))}
+              className="flex-1 min-w-0 px-2 py-1.5 border rounded-lg text-sm" />
+            {b.type === 'URL' && (
+              <input value={b.url || ''} placeholder="https://…" aria-label="Button link"
+                onChange={e => setButtons(prev => prev.map((x, idx) => idx === i ? { ...x, url: e.target.value } : x))}
+                className="flex-1 min-w-0 px-2 py-1.5 border rounded-lg text-sm" />
+            )}
+            <button type="button" aria-label="Remove button" onClick={() => setButtons(prev => prev.filter((_, idx) => idx !== i))} className="p-1 text-gray-400 hover:text-red-500"><Trash2 size={14} /></button>
           </div>
-        )}
+        ))}
+        {buttons.length < 3 ? (
+          <button type="button" onClick={() => setButtons(b => [...b, { type: 'QUICK_REPLY', text: '' }])}
+            className="text-xs text-brand-600 font-semibold hover:underline">+ Add a button{buttons.length ? '' : ' (up to 3)'}</button>
+        ) : <p className="text-[11px] text-gray-400">That’s the maximum of 3 buttons.</p>}
+      </Step>
 
-        {createError && <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">{createError}</p>}
-      </div>
-      <div className="flex gap-2 justify-end pt-1">
+      {createError && <p role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 px-3 py-2 rounded-xl">{createError}</p>}
+      <div className="flex gap-2 justify-end">
         {onCancel && (
-          <button onClick={onCancel} className="px-4 py-2.5 border rounded-xl text-sm font-medium hover:bg-gray-50 flex items-center gap-1.5">
+          <button type="button" onClick={onCancel} className="px-4 py-2.5 border rounded-xl text-sm font-medium hover:bg-gray-50 flex items-center gap-1.5">
             <ArrowLeft size={14} /> Back
           </button>
         )}
-        <button onClick={handleCreateTemplate} disabled={creating || headerUploading}
-          className="px-4 py-2.5 bg-brand-600 text-white rounded-xl text-sm font-semibold hover:bg-brand-700 disabled:opacity-50">
-          {creating ? 'Submitting…' : 'Submit for Approval'}
+        <button type="button" onClick={handleCreateTemplate} disabled={creating || headerUploading}
+          className="px-5 py-2.5 bg-brand-600 text-white rounded-xl text-sm font-semibold hover:bg-brand-700 disabled:opacity-50">
+          {creating ? 'Submitting…' : 'Submit for approval'}
         </button>
       </div>
     </div>
   );
 
   const preview = (
-    <div className="lg:sticky lg:top-0">
-      <p className="text-xs font-medium text-gray-600 mb-2 lg:text-center">Preview</p>
-      {/* Phone frame */}
-      <div className="mx-auto w-[280px] rounded-[2rem] border-[8px] border-gray-900 bg-gray-900 shadow-xl overflow-hidden">
-        <div className="relative bg-black h-5 flex items-center justify-center">
-          <div className="w-20 h-3.5 bg-black rounded-b-xl" />
+    <div className="lg:sticky lg:top-4">
+      <p className="text-xs font-medium text-gray-600 mb-2 lg:text-center">Live preview</p>
+      {/* Full phone: bezel, notch, status bar, chat, input bar and home indicator */}
+      <div className="mx-auto w-[290px] h-[560px] rounded-[2.5rem] border-[9px] border-gray-900 bg-gray-900 shadow-2xl overflow-hidden flex flex-col">
+        <div className="bg-[#075e54] text-white text-[10px] px-5 pt-1.5 pb-1 flex items-center justify-between">
+          <span>12:00</span>
+          <span className="w-16 h-4 -mt-1.5 bg-gray-900 rounded-b-2xl" aria-hidden="true" />
+          <span>5G ▂▄▆</span>
         </div>
-        {/* WhatsApp chat header */}
-        <div className="bg-[#075e54] px-3 py-2 flex items-center gap-2">
-          <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center text-white text-xs font-bold shrink-0">
-            {initials(createForm.name, 1) || 'B'}
+        <div className="bg-[#075e54] px-3 pb-2 flex items-center gap-2">
+          <ArrowLeft size={14} className="text-white/80 shrink-0" />
+          <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white text-xs font-bold shrink-0">B</div>
+          <div className="min-w-0">
+            <p className="text-white text-xs font-semibold truncate">Your Business</p>
+            <p className="text-white/60 text-[10px]">Business account</p>
           </div>
-          <p className="text-white text-xs font-semibold truncate">{createForm.name || 'Your Business'}</p>
         </div>
-        {/* Chat area */}
-        <div className="p-2.5 min-h-[280px]" style={{ background: '#e5ddd5' }}>
-          <div className="max-w-full rounded-lg rounded-tl-none bg-white shadow-sm overflow-hidden">
+        <div className="flex-1 overflow-y-auto p-2.5" style={{ background: '#e5ddd5' }}>
+          <div className="max-w-[92%] rounded-lg rounded-tl-none bg-white shadow-sm overflow-hidden">
             {headerType === 'IMAGE' && (
               headerMedia ? <img src={headerMedia.url} alt="" className="w-full h-32 object-cover" />
                 : <div className="w-full h-24 bg-gray-100 flex items-center justify-center text-gray-400"><ImageIcon size={28} /></div>
@@ -383,9 +491,9 @@ const TemplateCreateForm = ({ onCreated, onCancel, initial }) => {
               {createForm.footer_text && <p className="text-xs text-gray-400">{createForm.footer_text}</p>}
               <p className="text-[10px] text-gray-300 text-right">12:00 PM</p>
             </div>
-            {buttons.filter(b => b.text.trim()).length > 0 && (
+            {shownButtons.length > 0 && (
               <div className="border-t divide-y">
-                {buttons.filter(b => b.text.trim()).map((b, i) => (
+                {shownButtons.map((b, i) => (
                   <div key={i} className="flex items-center justify-center gap-1.5 py-2 text-sm text-blue-600 font-medium">
                     {b.type === 'URL' ? <ExternalLink size={13} /> : <Reply size={13} />} {b.text}
                   </div>
@@ -394,6 +502,11 @@ const TemplateCreateForm = ({ onCreated, onCancel, initial }) => {
             )}
           </div>
         </div>
+        <div className="bg-[#f0f0f0] px-2.5 py-2 flex items-center gap-2">
+          <div className="flex-1 h-7 rounded-full bg-white text-[11px] text-gray-400 flex items-center px-3">Message</div>
+          <span className="w-7 h-7 rounded-full bg-[#075e54] shrink-0" aria-hidden="true" />
+        </div>
+        <div className="bg-[#f0f0f0] pb-1.5 flex justify-center"><span className="w-20 h-1 rounded-full bg-gray-400" aria-hidden="true" /></div>
       </div>
     </div>
   );
@@ -401,7 +514,7 @@ const TemplateCreateForm = ({ onCreated, onCancel, initial }) => {
   return (
     <div className="lg:flex lg:items-start lg:gap-6">
       <div className="lg:flex-1 lg:min-w-0">{form}</div>
-      <div className="mt-4 lg:mt-0 lg:w-[280px] lg:shrink-0">{preview}</div>
+      <div className="mt-4 lg:mt-0 lg:w-[290px] lg:shrink-0">{preview}</div>
     </div>
   );
 };

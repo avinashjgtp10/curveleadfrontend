@@ -1,4 +1,5 @@
 import { X, CheckCircle2, Clock, AlertTriangle, PlusCircle } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { stepSentence } from '../../utils/sequenceSteps';
 import { templateNeeds, buildPreset, suggestStage, selectableStages, stopsText, SUGGESTED_TEMPLATES } from '../../utils/presetLibrary';
@@ -17,8 +18,8 @@ export default function PresetSetup({ preset, stages, templates, templatesKnown,
   const stageTrigger = preset.trigger.type === 'stage';
   const options = selectableStages(stages);
   const needStage = stageTrigger && !stageName;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+  return createPortal((
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-gray-950/40 p-4">
       <div role="dialog" aria-modal="true" aria-label={`Set up ${preset.label}`} className="bg-white rounded-2xl p-5 w-full max-w-2xl max-h-[88vh] overflow-y-auto shadow-xl space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div><h3 className="font-bold text-base">{preset.label}</h3><p className="text-xs text-gray-500 mt-0.5">{preset.description}</p></div>
@@ -70,5 +71,5 @@ export default function PresetSetup({ preset, stages, templates, templatesKnown,
         </div>
       </div>
     </div>
-  );
+  ), document.body);
 }
