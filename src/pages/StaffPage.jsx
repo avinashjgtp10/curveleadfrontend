@@ -7,6 +7,9 @@ import { Plus, UserCog, X, Trash2, Users, Edit2, Mail, Phone, Calendar, RotateCc
 import StaffAttendance from '../components/StaffAttendance.jsx';
 import { useConfirmDialog } from '../components/ui/ConfirmDialog';
 import { useToast } from '../components/ui/Toast';
+import PhoneField from '../components/ui/PhoneField';
+import { validatePhone, splitPhone, displayPhone, defaultPhoneCountry } from '../utils/phoneField';
+import { workspaceCountry } from '../utils/locale';
 
 // One line describing where new leads go, e.g. "Meta Ads → Neha · everything else → round-robin in Sales".
 const assignmentSummary = (rules) => {
@@ -25,6 +28,8 @@ const StaffPage = () => {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState({ name: '', email: '', phone: '', role: 'staff', team_id: '' });
+  const [inviteCountry, setInviteCountry] = useState(() => defaultPhoneCountry(workspaceCountry()));
+  const [editCountry, setEditCountry] = useState(() => defaultPhoneCountry(workspaceCountry()));
   const [inviteErrors, setInviteErrors] = useState({});
   const [inviting, setInviting] = useState(false);
 
@@ -186,16 +191,17 @@ const StaffPage = () => {
     if (!form.name.trim()) newErrors.name = 'Name is required';
     if (!form.email.trim()) newErrors.email = 'Email is required';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) newErrors.email = 'Enter a valid email address';
-    if (!form.phone.trim()) newErrors.phone = 'Phone number is required';
-    else if (form.phone.replace(/\D/g, '').length < 10) newErrors.phone = 'Enter a valid phone number';
+    const phoneCheck = validatePhone(form.phone, inviteCountry);
+    if (phoneCheck.error) newErrors.phone = phoneCheck.error;
     setInviteErrors(newErrors);
     if (Object.keys(newErrors).length) return;
     if (inviting) return; // a double click must not send two invites
     setInviting(true);
     try {
-      await staffAPI.invite({ ...form, team_id: form.team_id || undefined });
+      await staffAPI.invite({ ...form, phone: phoneCheck.number, team_id: form.team_id || undefined });
       setShowModal(false);
       setForm({ name: '', email: '', phone: '', role: 'staff', team_id: '' });
+      setInviteCountry(defaultPhoneCountry(workspaceCountry()));
       setInviteErrors({});
       loadInvitations();
     } catch (e) {
@@ -222,7 +228,9 @@ const StaffPage = () => {
   };
 
   const openEditStaff = (s) => {
-    setEditStaffForm({ name: s.name || '', email: s.email || '', phone: s.phone || '', role: s.role || 'staff', team_id: s.team_id || '' });
+    const { country, national } = splitPhone(s.phone, defaultPhoneCountry(workspaceCountry()));
+    setEditCountry(country);
+    setEditStaffForm({ name: s.name || '', email: s.email || '', phone: national, role: s.role || 'staff', team_id: s.team_id || '' });
     setEditStaffErrors({});
     setEditStaffModal(s);
     setProfileStaff(null);
@@ -231,10 +239,13 @@ const StaffPage = () => {
   const handleSaveEditStaff = async () => {
     const errs = {};
     if (!editStaffForm.name.trim()) errs.name = 'Name is required';
+    // Phone is optional when editing; when filled it must be valid for the chosen country.
+    const phoneCheck = validatePhone(editStaffForm.phone, editCountry, { required: false });
+    if (phoneCheck.error) errs.phone = phoneCheck.error;
     setEditStaffErrors(errs);
     if (Object.keys(errs).length) return;
     try {
-      await staffAPI.update(editStaffModal.id, { name: editStaffForm.name, phone: editStaffForm.phone, role: editStaffForm.role, team_id: editStaffForm.team_id || null });
+      await staffAPI.update(editStaffModal.id, { name: editStaffForm.name, phone: phoneCheck.number, role: editStaffForm.role, team_id: editStaffForm.team_id || null });
       setEditStaffModal(null);
       loadData();
     } catch (e) { toast.error(e.response?.data?.error || 'Failed to update'); }
@@ -472,7 +483,7 @@ const StaffPage = () => {
                 </div>
                 <div className="flex items-center gap-2.5">
                   <Phone size={14} className="text-gray-400 shrink-0" />
-                  <span className="text-gray-700">{profileStaff.phone || '—'}</span>
+                  <span className="text-gray-700">{displayPhone(profileStaff.phone, defaultPhoneCountry(workspaceCountry()))}</span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <Users size={14} className="text-gray-400 shrink-0" />
@@ -525,9 +536,9 @@ const StaffPage = () => {
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Phone</label>
-                <input type="tel" value={editStaffForm.phone}
-                  onChange={e => setEditStaffForm({ ...editStaffForm, phone: e.target.value })}
-                  className="w-full px-3 py-2.5 border rounded-lg text-sm" />
+                <PhoneField country={editCountry} value={editStaffForm.phone} error={editStaffErrors.phone}
+                  onCountry={c => { setEditCountry(c); setEditStaffErrors(er => ({ ...er, phone: undefined })); }}
+                  onValue={v => { setEditStaffForm({ ...editStaffForm, phone: v }); setEditStaffErrors(er => ({ ...er, phone: undefined })); }} />
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Role</label>
@@ -608,10 +619,9 @@ const StaffPage = () => {
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Phone <span className="text-red-500">*</span></label>
-                <input type="tel" value={form.phone}
-                  onChange={e => { setForm({ ...form, phone: e.target.value }); if (inviteErrors.phone) setInviteErrors(er => ({ ...er, phone: undefined })); }}
-                  className={`w-full px-3 py-2.5 border rounded-lg text-sm ${inviteErrors.phone ? 'border-red-500' : ''}`} />
-                {inviteErrors.phone && <p className="text-xs text-red-500 mt-1">{inviteErrors.phone}</p>}
+                <PhoneField country={inviteCountry} value={form.phone} error={inviteErrors.phone}
+                  onCountry={c => { setInviteCountry(c); if (inviteErrors.phone) setInviteErrors(er => ({ ...er, phone: undefined })); }}
+                  onValue={v => { setForm({ ...form, phone: v }); if (inviteErrors.phone) setInviteErrors(er => ({ ...er, phone: undefined })); }} />
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Role</label>
