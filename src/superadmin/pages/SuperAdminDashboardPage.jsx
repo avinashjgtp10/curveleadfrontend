@@ -85,6 +85,7 @@ const SuperAdminDashboardPage = () => {
     return top;
   }, [leadSample]);
   const sourceTotal = sourceData.reduce((s, d) => s + d.value, 0);
+  const sourceIsSample = leadTotal > leadSample.length;
 
   const trendData = useMemo(() => leadsTrend.slice(-rangeDays), [leadsTrend, rangeDays]);
 
@@ -152,6 +153,7 @@ const SuperAdminDashboardPage = () => {
           <div className="flex items-center gap-3 mb-4">
             <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-500 flex items-center justify-center"><PieIcon size={18} /></div>
             <h3 className="font-semibold text-[#141a3d]">Leads by Source</h3>
+            {sourceIsSample && <span className="text-[11px] text-slate-400">based on the latest {leadSample.length.toLocaleString()} of {leadTotal.toLocaleString()} leads</span>}
           </div>
           {sourceTotal ? (
             <div className="flex items-center gap-4 flex-wrap sm:flex-nowrap">

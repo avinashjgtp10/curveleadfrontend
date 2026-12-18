@@ -33,11 +33,14 @@ const SuperAdminWhatsAppPage = () => {
 
   useEffect(() => {
     if (!activeId) return;
+    let stale = false;
     setMessagesLoading(true);
+    setMessages([]);
     superAdminAPI.getWhatsAppMessages(activeId)
-      .then(({ data }) => setMessages(data.messages || []))
+      .then(({ data }) => { if (!stale) setMessages(data.messages || []); })
       .catch(console.error)
-      .finally(() => setMessagesLoading(false));
+      .finally(() => { if (!stale) setMessagesLoading(false); });
+    return () => { stale = true; };
   }, [activeId]);
 
   // Per-workspace conversation counts + most recent message time, derived from the

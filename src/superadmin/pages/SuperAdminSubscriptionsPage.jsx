@@ -50,10 +50,11 @@ const SuperAdminSubscriptionsPage = () => {
   const [periodEnd, setPeriodEnd] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [loadError, setLoadError] = useState(false);
 
   const load = () => Promise.all([superAdminAPI.getTenants(), superAdminAPI.getPlans()])
-    .then(([tRes, pRes]) => { setTenants(tRes.data.tenants || []); setPlans(pRes.data.plans || []); })
-    .catch(console.error);
+    .then(([tRes, pRes]) => { setTenants(tRes.data.tenants || []); setPlans(pRes.data.plans || []); setLoadError(false); })
+    .catch((e) => { console.error(e); setLoadError(true); });
 
   useEffect(() => { load().finally(() => setLoading(false)); }, []);
 
@@ -66,9 +67,10 @@ const SuperAdminSubscriptionsPage = () => {
   }), [tenants, search, planFilter, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const pageItems = filtered.slice((page - 1) * pageSize, page * pageSize);
-  const start = filtered.length ? (page - 1) * pageSize + 1 : 0;
-  const end = Math.min(page * pageSize, filtered.length);
+  const safePage = Math.min(page, totalPages);
+  const pageItems = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const start = filtered.length ? (safePage - 1) * pageSize + 1 : 0;
+  const end = Math.min(safePage * pageSize, filtered.length);
   const visible = (key) => !hidden.includes(key);
   const toggleColumn = (key) => setHidden(h => (h.includes(key) ? h.filter(k => k !== key) : [...h, key]));
   const visibleCount = 2 + COLUMNS.filter(c => visible(c.key)).length;
@@ -184,7 +186,7 @@ const SuperAdminSubscriptionsPage = () => {
                 </tr>
               ))}
               {!loading && !pageItems.length && (
-                <tr><td colSpan={visibleCount}><EmptyState message="No subscriptions found." /></td></tr>
+                <tr><td colSpan={visibleCount}><EmptyState message={loadError ? 'Could not load subscriptions. Please refresh.' : 'No subscriptions found.'} /></td></tr>
               )}
             </tbody>
           </table>
@@ -201,9 +203,9 @@ const SuperAdminSubscriptionsPage = () => {
             </label>
             <span>Showing {start} – {end} of {filtered.length} results</span>
             <div className="flex items-center gap-2">
-              <button onClick={() => setPage(p => p - 1)} disabled={page <= 1} className="flex items-center gap-1 px-3 py-2 rounded-xl border text-gray-500 disabled:opacity-40"><ChevronLeft size={14} /> Prev</button>
-              <span className="w-9 h-9 rounded-xl bg-gray-900 text-white flex items-center justify-center font-semibold">{page}</span>
-              <button onClick={() => setPage(p => p + 1)} disabled={page >= totalPages} className="flex items-center gap-1 px-3 py-2 rounded-xl border text-gray-500 disabled:opacity-40">Next <ChevronRight size={14} /></button>
+              <button onClick={() => setPage(safePage - 1)} disabled={safePage <= 1} className="flex items-center gap-1 px-3 py-2 rounded-xl border text-gray-500 disabled:opacity-40"><ChevronLeft size={14} /> Prev</button>
+              <span className="w-9 h-9 rounded-xl bg-gray-900 text-white flex items-center justify-center font-semibold">{safePage}</span>
+              <button onClick={() => setPage(safePage + 1)} disabled={safePage >= totalPages} className="flex items-center gap-1 px-3 py-2 rounded-xl border text-gray-500 disabled:opacity-40">Next <ChevronRight size={14} /></button>
             </div>
           </div>
         )}
@@ -226,55 +228,61 @@ const SuperAdminSubscriptionsPage = () => {
 
             {actionError && <div className="mx-6 mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{actionError}</div>}
 
-            <div className="px-6 py-5 border-b">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h4 className="font-bold text-gray-900 text-sm">Subscription Status</h4>
-                  <p className="text-xs text-gray-500 mt-1">Start: <b className="text-gray-800">{fmtDate(configured.subscription_start)}</b> &nbsp; End: <b className="text-gray-800">{fmtDate(configured.subscription_end)}</b> &nbsp; Trial ends: <b className="text-gray-800">{fmtDate(configured.trial_ends_at)}</b></p>
+            <div className="px-6 py-5 space-y-5">
+              <p className="text-xs text-gray-500">
+                Start: <b className="text-gray-800">{fmtDate(configured.subscription_start)}</b> &nbsp;
+                End: <b className="text-gray-800">{fmtDate(configured.subscription_end)}</b> &nbsp;
+                Trial ends: <b className="text-gray-800">{fmtDate(configured.trial_ends_at)}</b>
+              </p>
+
+              <section>
+                <h4 className="font-bold text-gray-900 text-sm mb-2">Plan</h4>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <select value={planId} onChange={e => setPlanId(e.target.value)} disabled={busy} aria-label="Plan"
+                    className="flex-1 min-w-[160px] px-3 py-2.5 border rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                    <option value="" disabled>Select plan</option>
+                    {plans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                  <button disabled={busy || !planId || planId === plans.find(p => p.name === configured.plan_name)?.id}
+                    onClick={() => run(() => superAdminAPI.updateTenant(configured.id, { plan_id: planId }))}
+                    className={`${BTN} bg-indigo-600 text-white hover:bg-indigo-700`}>Apply Plan</button>
                 </div>
-                <StatusBadge status={statusLabel(configured.subscription_status)} />
-              </div>
-              <p className="text-xs text-gray-400 mt-4 mb-3">Apply a subscription by choosing a start and end date — sets the organization active for that period.</p>
-              <div className="flex flex-wrap items-center gap-2.5 mb-4">
-                <input type="date" value={periodStart} onChange={e => setPeriodStart(e.target.value)} disabled={busy} aria-label="Start date"
-                  className="px-3 py-2.5 border rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400" />
-                <input type="date" value={periodEnd} min={periodStart || undefined} onChange={e => setPeriodEnd(e.target.value)} disabled={busy} aria-label="End date"
-                  className="px-3 py-2.5 border rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400" />
-                <button disabled={busy || !periodStart || !periodEnd || periodEnd < periodStart}
-                  onClick={() => run(() => superAdminAPI.updateTenant(configured.id, { subscription_status: 'active', subscription_start: periodStart, subscription_end: periodEnd }))}
-                  className={`${BTN} bg-indigo-600 text-white hover:bg-indigo-700`}>Apply Subscription</button>
-              </div>
-              <p className="text-xs text-gray-400 mb-3">Or choose a plan for this organization, or activate / remove its subscription.</p>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <select value={planId} onChange={e => setPlanId(e.target.value)} disabled={busy}
-                  className="px-3 py-2.5 border rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
-                  <option value="" disabled>Select plan</option>
-                  {plans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-                <button disabled={busy || !planId || planId === plans.find(p => p.name === configured.plan_name)?.id}
-                  onClick={() => run(() => superAdminAPI.updateTenant(configured.id, { plan_id: planId }))}
-                  className={`${BTN} bg-indigo-600 text-white hover:bg-indigo-700`}>Apply Plan</button>
-                {configured.subscription_status === 'active' ? (
-                  <button disabled={busy} onClick={() => run(() => superAdminAPI.updateTenant(configured.id, { subscription_status: 'cancelled' }))}
-                    className={`${BTN} border border-red-200 text-red-600 hover:bg-red-50`}>Remove Subscription</button>
-                ) : (
-                  <button disabled={busy} onClick={() => run(() => superAdminAPI.updateTenant(configured.id, { subscription_status: 'active' }))}
-                    className={`${BTN} border border-emerald-200 text-emerald-600 hover:bg-emerald-50`}>Activate Subscription</button>
-                )}
-              </div>
+              </section>
+
+              <section>
+                <h4 className="font-bold text-gray-900 text-sm mb-2">Subscription period</h4>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <input type="date" value={periodStart} onChange={e => setPeriodStart(e.target.value)} disabled={busy} aria-label="Start date"
+                    className="px-3 py-2.5 border rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+                  <input type="date" value={periodEnd} min={periodStart || undefined} onChange={e => setPeriodEnd(e.target.value)} disabled={busy} aria-label="End date"
+                    className="px-3 py-2.5 border rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+                  <button disabled={busy || !periodStart || !periodEnd || periodEnd < periodStart}
+                    onClick={() => run(() => superAdminAPI.updateTenant(configured.id, { subscription_status: 'active', subscription_start: periodStart, subscription_end: periodEnd }))}
+                    className={`${BTN} bg-indigo-600 text-white hover:bg-indigo-700`}>Apply</button>
+                </div>
+              </section>
+
+              <section>
+                <h4 className="font-bold text-gray-900 text-sm mb-2">Extend by days</h4>
+                <div className="flex items-center gap-2.5">
+                  <input type="number" min="1" value={days} onChange={e => setDays(e.target.value)} placeholder="e.g. 30" disabled={busy} aria-label="Days to extend"
+                    className="w-28 px-3 py-2.5 border rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+                  <span className="text-sm text-gray-400">days</span>
+                  <button disabled={busy || !daysValid}
+                    onClick={() => run(async () => { await superAdminAPI.extendTrial(configured.id, daysNumber); setDays(''); })}
+                    className={`${BTN} bg-indigo-600 text-white hover:bg-indigo-700`}>Grant Days</button>
+                </div>
+              </section>
             </div>
 
-            <div className="px-6 py-5 bg-slate-50/60 rounded-b-2xl">
-              <h4 className="font-bold text-gray-900 text-sm">Grant Subscription Days</h4>
-              <p className="text-xs text-gray-400 mt-1 mb-3">Extends this organization&apos;s trial / subscription period by the given number of days.</p>
-              <div className="flex items-center gap-2.5">
-                <input type="number" min="1" value={days} onChange={e => setDays(e.target.value)} placeholder="e.g. 30" disabled={busy}
-                  className="w-28 px-3 py-2.5 border rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400" />
-                <span className="text-sm text-gray-400">days</span>
-                <button disabled={busy || !daysValid}
-                  onClick={() => run(async () => { await superAdminAPI.extendTrial(configured.id, daysNumber); setDays(''); })}
-                  className={`${BTN} bg-indigo-600 text-white hover:bg-indigo-700`}>Grant Days</button>
-              </div>
+            <div className="px-6 py-4 border-t bg-slate-50/60 rounded-b-2xl flex justify-end">
+              {configured.subscription_status === 'active' ? (
+                <button disabled={busy} onClick={() => run(() => superAdminAPI.updateTenant(configured.id, { subscription_status: 'cancelled' }))}
+                  className={`${BTN} border border-red-200 text-red-600 hover:bg-red-50`}>Remove Subscription</button>
+              ) : (
+                <button disabled={busy} onClick={() => run(() => superAdminAPI.updateTenant(configured.id, { subscription_status: 'active' }))}
+                  className={`${BTN} border border-emerald-200 text-emerald-600 hover:bg-emerald-50`}>Activate Subscription</button>
+              )}
             </div>
           </div>
         </div>
