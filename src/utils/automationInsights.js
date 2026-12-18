@@ -10,6 +10,7 @@ export const STOP_TEXT = {
   demo_booked: 'A demo was booked',
   customer_converted: 'The lead became a customer',
   stage_lost: 'The lead was marked lost',
+  duplicate: 'The lead was marked as a duplicate',
   opted_out: 'The lead opted out',
   blocked_no_opt_in: 'No WhatsApp opt-in on record',
   manual: 'Someone stopped it by hand',

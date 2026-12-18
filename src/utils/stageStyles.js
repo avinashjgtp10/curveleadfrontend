@@ -9,6 +9,7 @@ const STATUS_STYLE = {
   lost: 'bg-gray-200 text-gray-600',
   follow: 'bg-indigo-100 text-indigo-700',
   unqualified: 'bg-red-100 text-red-600',
+  duplicate: 'bg-orange-100 text-orange-700',
 };
 
 export const stageBadgeClass = (stage) => {

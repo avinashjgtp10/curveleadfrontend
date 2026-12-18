@@ -2,7 +2,8 @@ import { stageBadgeClass } from '../utils/stageStyles';
 import PageLoader from '../components/ui/PageLoader';
 import {IMPORT_FIELDS,presetMapping} from '../utils/importPresets';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { DEFAULT_HIDDEN_STAGES, normalizeHiddenStages, effectiveHiddenStages, createLatestRequest, effectiveSearch, MIN_SEARCH_LENGTH } from '../utils/leadSearch';
+import { DEFAULT_HIDDEN_STAGES, normalizeHiddenStages, withDuplicateHidden, effectiveHiddenStages, createLatestRequest, effectiveSearch, MIN_SEARCH_LENGTH } from '../utils/leadSearch';
+import { findDuplicateStage, DUPLICATE_STAGE } from '../utils/duplicateStage';
 import { isRequestCancelled } from '../services/queryCache';
 import SearchHighlight from '../components/ui/SearchHighlight';
 import { sourceLabel } from '../utils/leadData.js';
@@ -382,6 +383,7 @@ const LeadsPage = () => {
   const [duplicatesLoading, setDuplicatesLoading] = useState(false);
   const [duplicateKeepChoice, setDuplicateKeepChoice] = useState({}); // { norm_phone: leadId }
   const [mergingPhone, setMergingPhone] = useState(null);
+  const [markingPhone, setMarkingPhone] = useState(null);
 
   // Lost reason modal state
   const [lostReasonModal, setLostReasonModal] = useState({ open: false, leadId: null, newStage: null, reason: '', customReason: '' });
@@ -453,7 +455,16 @@ const LeadsPage = () => {
   const appliedHiddenStages = view === 'list' && filters.include_all_stages !== '1' ? effectiveHiddenStages(hiddenStages, filters.stage) : [];
   // Hidden stages are a saved view preference with their own visible toggle, not a filter.
   const activeFilterCount = Object.entries(filters).filter(([k, v]) => !['search', 'date_field', 'from', 'to', 'include_all_stages'].includes(k) && v).length;
-  const hidesClosed = DEFAULT_HIDDEN_STAGES.every(st => hiddenStages.includes(st));
+  const hidesClosed = ['unqualified', 'lost'].every(st => hiddenStages.includes(st));
+  const duplicateStage = findDuplicateStage(stages);
+  // Workspaces created before the Duplicate stage existed don't have it yet: create it on first use.
+  const ensureDuplicateStage = async () => {
+    if (duplicateStage) return duplicateStage;
+    const { data } = await stageAPI.create({ name: DUPLICATE_STAGE, color: 'gray', is_won: false, is_lost: false, meta_event_name: '' });
+    const created = data?.stage || { name: DUPLICATE_STAGE };
+    setStages(prev => [...prev, created]);
+    return created;
+  };
   const toggleHideClosed = () => saveHiddenStages(hidesClosed
     ? hiddenStages.filter(st => !DEFAULT_HIDDEN_STAGES.includes(st))
     : [...new Set([...hiddenStages, ...DEFAULT_HIDDEN_STAGES])]);
@@ -484,7 +495,18 @@ const LeadsPage = () => {
     setPreferencesReady(false);
     preferenceOwner.current = preferenceKey;
     authAPI.getPreferences().then(({ data }) => {
-      if (active) setHiddenStages(normalizeHiddenStages(data?.preferences?.hidden_lead_stages));
+      if (!active) return;
+      let hidden = normalizeHiddenStages(data?.preferences?.hidden_lead_stages);
+      // Once per browser: people who already hide unqualified + lost also hide the new Duplicate stage.
+      try {
+        const flag = `leadsDuplicateHidden:${preferenceKey}`;
+        if (!localStorage.getItem(flag)) {
+          localStorage.setItem(flag, '1');
+          const upgraded = withDuplicateHidden(hidden);
+          if (upgraded !== hidden) { hidden = upgraded; authAPI.updatePreferences({ hidden_lead_stages: upgraded }).catch(() => {}); }
+        }
+      } catch { /* storage unavailable: keep what was saved */ }
+      setHiddenStages(hidden);
     }).catch(() => { if (active) setHiddenStages(loadHiddenStages(preferenceKey)); })
       .finally(() => { if (active) setPreferencesReady(true); });
     return () => { active = false; };
@@ -701,7 +723,8 @@ const LeadsPage = () => {
   };
 
   // Show the "this mobile number already exists" validation inline under the phone field.
-  const showDuplicatePhone = () => setNewLeadErrors(er => ({ ...er, phone: 'This mobile number already exists.' }));
+  const DUPLICATE_PHONE_MESSAGE = 'This mobile number already exists.';
+  const showDuplicatePhone = () => setNewLeadErrors(er => ({ ...er, phone: DUPLICATE_PHONE_MESSAGE }));
 
   // Runs when the user leaves the phone field, so a duplicate is flagged before they fill in the rest.
   // The server re-checks on save, so a failure here is harmless.
@@ -716,7 +739,9 @@ const LeadsPage = () => {
     } catch { /* ignore */ }
   };
 
-  const handleAdd = async () => {
+  // handleAdd({ asDuplicate: true }) saves the lead anyway, in the Duplicate stage (no welcome message, alerts or automation).
+  const handleAdd = async (opts) => {
+    const asDuplicate = opts?.asDuplicate === true;
     // All errors at once, whitespace trimmed, focus on the first problem field.
     const errors = {};
     const lead = { ...newLead, name: newLead.name.trim(), email: newLead.email.trim() };
@@ -739,7 +764,9 @@ const LeadsPage = () => {
     if (addingLead) return; // a double click must not send two requests
     setAddingLead(true);
     try {
-      await leadAPI.create(lead);
+      if (asDuplicate) await ensureDuplicateStage();
+      await leadAPI.create(asDuplicate ? { ...lead, mark_as_duplicate: true } : lead);
+      if (asDuplicate) toast.success('Added as a duplicate.');
       setShowAddModal(false);
       setNewLead({ name: '', phone: '', email: '', location: '', country: '', state: '', timezone: '', business_name: '', address: '', product: '', source: 'manual', campaign_id: '', notes: '', lead_date: getDefaultDate(), whatsapp_opt_in: false });
       setNewLeadErrors({});
@@ -964,6 +991,30 @@ const LeadsPage = () => {
       toast.error(e.response?.data?.error || 'Failed to merge duplicates.');
     } finally {
       setMergingPhone(null);
+    }
+  };
+
+  // Keep the selected lead as it is and move the others to the Duplicate stage instead of merging them away.
+  const handleMarkGroupDuplicate = async (group) => {
+    const keepId = duplicateKeepChoice[group.norm_phone];
+    const markIds = group.leads.map(l => l.id).filter(id => id !== keepId);
+    if (!markIds.length) return;
+    const ok = await confirm({
+      title: `Mark ${markIds.length} lead${markIds.length > 1 ? 's' : ''} as duplicate?`,
+      message: 'They move to the Duplicate stage, are hidden from the main list and get no automated messages. Nothing is deleted.',
+      confirmText: 'Mark as duplicate',
+    });
+    if (!ok) return;
+    setMarkingPhone(group.norm_phone);
+    try {
+      const dupStage = await ensureDuplicateStage();
+      await leadAPI.bulkUpdate({ ids: markIds, stage: dupStage.name });
+      setDuplicateGroups(prev => prev.filter(g => g.norm_phone !== group.norm_phone));
+      loadData();
+    } catch (e) {
+      toast.error(e.response?.data?.error || 'Failed to mark duplicates.');
+    } finally {
+      setMarkingPhone(null);
     }
   };
 
@@ -1296,7 +1347,7 @@ const LeadsPage = () => {
           <label className="flex items-center gap-2 px-4 pt-3 text-xs text-gray-600 cursor-pointer w-fit">
             <input type="checkbox" checked={hidesClosed} onChange={toggleHideClosed} disabled={savingHiddenStages || !preferencesReady}
               className="rounded border-gray-300 text-brand-600 focus:ring-brand-500" />
-            Hide unqualified and lost leads
+            Hide unqualified, lost and duplicate leads
           </label>
         )}
         {view !== 'followups' && (activeFilterCount > 0 || filters.search || appliedHiddenStages.length > 0) && (
@@ -1776,9 +1827,15 @@ const LeadsPage = () => {
                 </div>
                 {newLeadErrors.phone
                   ? (
-                    <p className="text-xs text-red-500 mt-1" role="alert">
-                      {newLeadErrors.phone}
-                    </p>
+                    <div className="mt-1" role="alert">
+                      <p className="text-xs text-red-500">{newLeadErrors.phone}</p>
+                      {newLeadErrors.phone === DUPLICATE_PHONE_MESSAGE && (
+                        <button type="button" onClick={() => handleAdd({ asDuplicate: true })} disabled={addingLead}
+                          className="mt-1 text-xs font-semibold text-brand-700 hover:underline disabled:opacity-60">
+                          Add anyway as a duplicate
+                        </button>
+                      )}
+                    </div>
                   )
                   : <p className="text-xs text-gray-600 mt-1">Pick the country, then type the number. A number starting with + uses its own code.</p>}
                 <label className="mt-2 flex items-start gap-2 text-xs text-gray-600 cursor-pointer">
@@ -2128,8 +2185,9 @@ const LeadsPage = () => {
                             disabled aria-label="Oldest lead is kept"
                             className="accent-brand-600" />
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-semibold text-gray-900 truncate">{lead.name} <span className="font-normal text-gray-600">#{lead.lead_number}</span></p>
-                            <p className="text-xs text-gray-500">{lead.phone} · {sourceLabel(lead.source)} · {lead.stage} · {formatDateTime(lead.created_at, undefined, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                            <p className="text-sm font-semibold text-gray-900 truncate">{lead.name} <span className="font-normal text-gray-600">#{lead.lead_number}</span>
+                              <span className={`ml-2 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${stageBadgeClass(lead.stage)}`}>{lead.stage}</span></p>
+                            <p className="text-xs text-gray-500">{lead.phone} · {sourceLabel(lead.source)} · {formatDateTime(lead.created_at, undefined, { dateStyle: undefined, timeStyle: undefined, day: 'numeric', month: 'short', year: 'numeric' })}</p>
                           </div>
                         </label>
                       ))}
@@ -2140,6 +2198,12 @@ const LeadsPage = () => {
                         ? <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Merging...</>
                         : `Keep selected, remove ${group.leads.length - 1} duplicate${group.leads.length - 1 > 1 ? 's' : ''}`}
                     </button>
+                    {(
+                      <button onClick={() => handleMarkGroupDuplicate(group)} disabled={markingPhone === group.norm_phone || mergingPhone === group.norm_phone}
+                        className="w-full py-2 border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-sm font-semibold disabled:opacity-50">
+                        {markingPhone === group.norm_phone ? 'Marking…' : `Keep selected, mark ${group.leads.length - 1} as Duplicate`}
+                      </button>
+                    )}
                   </div>
                 ))
               )}
