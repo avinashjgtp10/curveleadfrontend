@@ -66,7 +66,7 @@ export const rowActions = (e, canManage) => {
   if (!canManage || !e) return [];
   if (e.hidden) return e.kind === 'reversal' ? [] : ['restore'];
   if (e.removable) return ['remove'];
-  if (e.kind === 'payment' && e.status === 'completed') return ['refund', 'reverse', 'correct', 'edit'];
+  if (e.kind === 'payment' && e.status === 'completed') return ['refund', 'reverse', 'correct', 'edit', 'delete'];
   if (e.kind === 'payment' && e.status === 'pending') return ['complete', 'cancel'];
   return [];
 };

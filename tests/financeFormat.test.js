@@ -38,7 +38,7 @@ test('outstanding is quoted minus net collected, only for one currency that matc
 });
 
 test('actions: managers get refund/reverse/correct/edit on completed payments and complete/cancel on pending; nothing otherwise', () => {
-  assert.deepEqual(rowActions({ kind: 'payment', status: 'completed' }, true), ['refund', 'reverse', 'correct', 'edit']);
+  assert.deepEqual(rowActions({ kind: 'payment', status: 'completed' }, true), ['refund', 'reverse', 'correct', 'edit', 'delete']);
   assert.deepEqual(rowActions({ kind: 'payment', status: 'pending' }, true), ['complete', 'cancel']);
   assert.deepEqual(rowActions({ kind: 'payment', status: 'completed' }, false), []);
   assert.deepEqual(rowActions({ kind: 'payment', status: 'completed', removable: true }, true), ['remove'], 'a fully reversed payment can only be removed from the list');

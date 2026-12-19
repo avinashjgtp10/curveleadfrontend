@@ -396,6 +396,7 @@ export const financeAPI = {
   complete: (id, data) => api.post(`/finance/payments/${id}/complete`, data),
   cancel: (id, data) => api.post(`/finance/payments/${id}/cancel`, data),
   amend: (id, data) => api.patch(`/finance/payments/${id}/details`, data),
+  void: (id, data, key) => api.post(`/finance/payments/${id}/void`, data, withKey(key)),
   hide: (id, data) => api.post(`/finance/payments/${id}/hide`, data),
   restore: (id, data) => api.post(`/finance/payments/${id}/restore`, data),
   adjustBooked: (leadId, data) => api.post(`/finance/leads/${leadId}/booked-value/adjust`, data),

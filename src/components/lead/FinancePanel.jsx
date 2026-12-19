@@ -18,6 +18,7 @@ const ACTIONS = {
   edit: { title: 'Edit payment details', cta: 'Save details', reason: true, details: true },
   complete: { title: 'Mark as received', cta: 'Mark received', date: true },
   remove: { title: 'Remove from the list', cta: 'Remove from list', reason: true, note: 'Use this for a payment that was recorded by mistake and has already been reversed. It is taken out of this list together with its reversal. Nothing is deleted and the amount collected does not change; you can show it again at any time.' },
+  delete: { title: 'Delete this payment', cta: 'Delete payment', reason: true, danger: true, note: 'Use this only for a payment that was recorded by mistake. Its amount comes off what the customer has paid, and it is taken out of this list. It is not erased: a reversal and your reason stay in the audit trail, and you can show it again from "Show removed entries".' },
   restore: { title: 'Show this entry again', cta: 'Show again', reason: true },
   booked: { title: 'Adjust the booked value', cta: 'Save adjustment', reason: true, amount: true, note: 'The booked value was frozen when the lead was marked Won, so later quote edits never change it. Use this only for an agreed change; the old value, the new value and your reason are kept.' },
 };
@@ -67,6 +68,7 @@ export default function FinancePanel({ leadId, onChanged }) {
       else if (type === 'correct') await financeAPI.correct(payment.id, { amount: f.amount, reason: f.reason, paid_on: f.paid_on }, keyRef.current);
       else if (type === 'edit') await financeAPI.amend(payment.id, { reason: f.reason, paid_on: f.paid_on, paid_on_basis: f.paid_on ? 'confirmed' : undefined, method: f.method, reference: f.reference, notes: f.notes });
       else if (type === 'complete') await financeAPI.complete(payment.id, { paid_on: f.paid_on });
+      else if (type === 'delete') await financeAPI.void(payment.id, { reason: f.reason }, keyRef.current);
       else if (type === 'remove') await financeAPI.hide(payment.id, { reason: f.reason });
       else if (type === 'restore') await financeAPI.restore(payment.id, { reason: f.reason });
       else if (type === 'booked') await financeAPI.adjustBooked(leadId, { value: f.amount, currency: f.currency, reason: f.reason });
@@ -152,7 +154,7 @@ export default function FinancePanel({ leadId, onChanged }) {
                     <td className="py-2 pr-3">{STATUS_LABEL[p.status]}{p.hidden && <span className="block text-[10px] text-gray-500">Removed from list{p.hidden_reason ? `: ${p.hidden_reason}` : ''}</span>}</td>
                     <td className="py-2 whitespace-nowrap">
                       {rowActions(p, data.can_manage).map((a) => (
-                        <button key={a} onClick={() => (a === 'cancel' ? cancelPending(p) : open(a, p))} className="text-brand-600 hover:underline mr-2">{{ refund: 'Refund', reverse: 'Reverse', correct: 'Correct', edit: 'Edit', complete: 'Mark received', cancel: 'Cancel', remove: 'Remove', restore: 'Show again' }[a]}</button>
+                        <button key={a} onClick={() => (a === 'cancel' ? cancelPending(p) : open(a, p))} className="text-brand-600 hover:underline mr-2">{{ refund: 'Refund', reverse: 'Reverse', correct: 'Correct', edit: 'Edit', complete: 'Mark received', cancel: 'Cancel', remove: 'Remove', restore: 'Show again', delete: 'Delete' }[a]}</button>
                       ))}
                     </td>
                   </tr>
@@ -162,7 +164,7 @@ export default function FinancePanel({ leadId, onChanged }) {
           </table>
         </div>
       )}
-      <p className="text-[11px] text-gray-400">Payments are never deleted. A mistake is fixed with a reversal or a correction. A payment that was reversed can be taken out of this list, which changes no amount, and every change is kept in an audit trail.</p>
+      <p className="text-[11px] text-gray-400">Payments are never deleted. A mistake is fixed with a reversal or a correction. A payment recorded by mistake can be deleted (reversed and taken out of this list); it stays in the audit trail and can be shown again.</p>
 
       {modal && createPortal(
         <div className="fixed inset-0 bg-black/40 z-[200] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={cfg.title}>
@@ -194,7 +196,7 @@ export default function FinancePanel({ leadId, onChanged }) {
             {cfg.reason && <label className="block text-xs text-gray-500">Reason (required, kept in the audit trail)<input required minLength={3} className={inputCls} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></label>}
             <div className="flex justify-end gap-2 pt-1">
               <button type="button" onClick={close} className="text-sm px-3 py-2 rounded-lg bg-gray-100">Close</button>
-              <button type="submit" disabled={busy} className="text-sm px-3 py-2 rounded-lg bg-brand-600 text-white disabled:opacity-50">{busy ? 'Saving…' : cfg.cta}</button>
+              <button type="submit" disabled={busy} className={`text-sm px-3 py-2 rounded-lg text-white disabled:opacity-50 ${cfg.danger ? 'bg-red-600' : 'bg-brand-600'}`}>{busy ? 'Saving…' : cfg.cta}</button>
             </div>
           </form>
         </div>,
