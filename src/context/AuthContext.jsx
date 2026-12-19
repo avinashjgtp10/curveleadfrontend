@@ -2,6 +2,7 @@ import { setWorkspaceTimezone } from '../utils/dateTime';
 import { setWorkspaceLocale, setLegacyCurrency, loadRates } from '../utils/locale';
 import { createContext, useContext, useState, useEffect, Fragment } from 'react';
 import { authAPI, clearApiCache } from '../services/api';
+import { can as userCan } from '../utils/permissions';
 
 const AuthContext = createContext();
 
@@ -36,6 +37,9 @@ export const AuthProvider = ({ children }) => {
     return data;
   };
 
+  // Sign-in responses do not carry the permission list, so fetch it right after.
+  const loadPermissions = () => { refreshProfile().catch(() => {}); };
+
   // Apply a just-saved country/currency at once, so every screen formats with it even if /me lags behind.
   const applyWorkspaceLocale = (patch) => {
     setTenant((t) => (t ? { ...t, ...patch, settings: { ...(t.settings || {}), ...patch } } : t));
@@ -47,6 +51,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('token', data.token);
     setUser(data.user);
     setTenant(data.tenant);
+    loadPermissions();
     return data;
   };
 
@@ -56,6 +61,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('token', data.token);
     setUser(data.user);
     setTenant(data.tenant);
+    loadPermissions();
     return data;
   };
 
@@ -65,6 +71,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('token', data.token);
     setUser(data.user);
     setTenant(data.tenant);
+    loadPermissions();
     return data;
   };
 
@@ -74,6 +81,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('token', data.token);
     setUser(data.user);
     setTenant(data.tenant);
+    loadPermissions();
     return data;
   };
 
@@ -83,6 +91,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('token', data.token);
     setUser(data.user);
     setTenant(data.tenant);
+    loadPermissions();
     return data;
   };
 
@@ -98,7 +107,7 @@ export const AuthProvider = ({ children }) => {
   setLegacyCurrency(tenant?.settings?.currency_history?.[0]?.from);
 
   return (
-    <AuthContext.Provider value={{ user, tenant, applyWorkspaceLocale, loading, login, verifyOtp, googleLogin, signup, acceptInvite, logout, refreshProfile }}>
+    <AuthContext.Provider value={{ user, tenant, can: (key) => userCan(user, key), applyWorkspaceLocale, loading, login, verifyOtp, googleLogin, signup, acceptInvite, logout, refreshProfile }}>
       <Fragment key={ratesVersion}>{children}</Fragment>
     </AuthContext.Provider>
   );

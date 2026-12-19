@@ -238,7 +238,7 @@ const LeadsPage = () => {
   const confirm = useConfirmDialog();
   const toast = useToast();
   const queryConfig = getQueryConfig(location.search, location.state);
-  const { user, tenant } = useAuth();
+  const { user, tenant, can } = useAuth();
   const preferenceKey = `${LEADS_HIDDEN_STAGES_STORAGE_KEY}:${tenant?.id || user?.tenant_id}:${user?.id}`;
   const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
   const [leads, setLeads] = useState([]);
@@ -985,18 +985,20 @@ const LeadsPage = () => {
             <RotateCcw size={15} className={syncing ? 'animate-spin' : ''} />
             <span className="hidden sm:inline">{syncing ? 'Syncing…' : 'Sync leads'}</span>
           </button>
-          <div className="relative" ref={moreActionsRef}>
+          {(can('leads.export') || can('leads.import') || isAdmin) && <div className="relative" ref={moreActionsRef}>
             <button onClick={() => setShowMoreActions(v => !v)}
               className="inline-flex items-center gap-2 border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 rounded-lg">
               More <ChevronDown size={15} className={`transition-transform ${showMoreActions ? 'rotate-180' : ''}`} />
             </button>
             {showMoreActions && (
               <div className="absolute right-0 z-30 mt-1.5 w-52 bg-white border border-gray-100 rounded-lg shadow-lg py-1">
-                <button onClick={() => { setShowMoreActions(false); handleExport(); }}
-                  className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-gray-700 hover:bg-gray-50">
-                  <Download size={15} /> Export
-                </button>
-                {isAdmin && (
+                {can('leads.export') && (
+                  <button onClick={() => { setShowMoreActions(false); handleExport(); }}
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-gray-700 hover:bg-gray-50">
+                    <Download size={15} /> Export
+                  </button>
+                )}
+                {can('leads.import') && (
                   <button onClick={() => { setShowMoreActions(false); setShowImport(true); }}
                     className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-gray-700 hover:bg-gray-50">
                     <Upload size={15} /> Import CSV
@@ -1010,7 +1012,7 @@ const LeadsPage = () => {
                 )}
               </div>
             )}
-          </div>
+          </div>}
           <button onClick={() => { setShowAddModal(true); setNewLeadErrors({}); }}
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">
             <Plus size={18} /> Add lead
@@ -1340,7 +1342,7 @@ const LeadsPage = () => {
                 {selectedIds.size > 0 && (
                   <div className="flex items-center gap-3 px-3 py-2.5 mb-2 bg-brand-50 border border-brand-200 rounded-xl flex-wrap">
                     <span className="text-sm font-bold text-brand-700">{selectedIds.size} selected</span>
-                    <div className="flex items-center gap-1.5">
+                    {can('leads.bulk_edit') && <div className="flex items-center gap-1.5">
                       <GitBranch size={14} className="text-gray-500" />
                       <select
                         value={bulkStage}
@@ -1350,8 +1352,8 @@ const LeadsPage = () => {
                         <option value="">Change Stage…</option>
                         {stages.map(s => <option key={s.id} value={s.name.toLowerCase()}>{s.name}</option>)}
                       </select>
-                    </div>
-                    <div className="flex items-center gap-1.5">
+                    </div>}
+                    {can('leads.bulk_edit') && <div className="flex items-center gap-1.5">
                       <UserCheck size={14} className="text-gray-500" />
                       <select
                         value={bulkAssign}
@@ -1362,7 +1364,7 @@ const LeadsPage = () => {
                         <option value="unassigned">Unassign</option>
                         {staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                       </select>
-                    </div>
+                    </div>}
                     {sequences.length > 0 && (
                       <div className="flex items-center gap-1.5">
                         <Zap size={14} className="text-gray-500" />
@@ -1382,12 +1384,12 @@ const LeadsPage = () => {
                       className="flex items-center gap-1.5 h-8 px-3 bg-green-50 text-green-700 border border-green-200 rounded-lg text-xs font-semibold hover:bg-green-100 disabled:opacity-50">
                       <MessageCircle size={13} /> WhatsApp Broadcast
                     </button>
-                    <button
+                    {can('leads.bulk_edit') && <button
                       onClick={handleBulkDelete}
                       disabled={bulkLoading}
                       className="flex items-center gap-1.5 h-8 px-3 bg-red-50 text-red-600 border border-red-200 rounded-lg text-xs font-semibold hover:bg-red-100 disabled:opacity-50">
                       <Trash2 size={13} /> Delete
-                    </button>
+                    </button>}
                     <button onClick={clearSelection} className="ml-auto text-xs text-gray-500 hover:text-gray-700 flex items-center gap-1">
                       <X size={13} /> Clear
                     </button>
@@ -1588,7 +1590,7 @@ const LeadsPage = () => {
                                 className="bg-white border rounded-lg shadow-lg z-50 py-1 text-left">
                                 <button onClick={() => { handleAIScore(l.id); setOpenActionMenuId(null); }} className="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-gray-50 text-purple-600"><Zap size={13} /> Recalculate Intent</button>
                                 <button onClick={() => { setOpenLeadId(l.id); setOpenActionMenuId(null); }} className="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-gray-50 text-gray-700"><Edit2 size={13} /> Edit</button>
-                                <button onClick={() => { handleDelete(l.id); setOpenActionMenuId(null); }} className="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-red-50 text-red-500"><Trash2 size={13} /> Delete</button>
+                                {can('leads.delete') && <button onClick={() => { handleDelete(l.id); setOpenActionMenuId(null); }} className="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-red-50 text-red-500"><Trash2 size={13} /> Delete</button>}
                               </div>,
                               document.body
                             )}

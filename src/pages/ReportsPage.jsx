@@ -28,6 +28,7 @@ const roas = (c) => {
 import EmptyState from '../components/ui/EmptyState';
 import { BROCHURE_PAGE_SIZE_OPTIONS, BROCHURE_REPORT_CATEGORIES } from './brochureFilter.constants';
 import { useConfirmDialog } from '../components/ui/ConfirmDialog';
+import { useAuth } from '../context/AuthContext';
 import {
   REPORT_LEAD_COLUMNS,
   REPORT_LEAD_DOWNLOAD_OPTIONS,
@@ -191,6 +192,7 @@ const TREND_DAY_OPTIONS = [
 ];
 
 const ReportsPage = () => {
+  const { can } = useAuth();
   const confirm = useConfirmDialog();
   const [activeTab, setActiveTab] = useState('overview');
   const [period, setPeriod] = useState('this_month');
@@ -1004,12 +1006,12 @@ const ReportsPage = () => {
               {selectedGridIds.size > 0 && (
                 <div className="flex items-center gap-3 px-3 py-2.5 mb-2 bg-brand-50 border border-brand-200 rounded-xl flex-wrap">
                   <span className="text-sm font-bold text-brand-700">{selectedGridIds.size} selected</span>
-                  <button
+                  {can('leads.bulk_edit') && <button
                     onClick={handleGridBulkDelete}
                     disabled={bulkDeleteLoading}
                     className="flex items-center gap-1.5 h-8 px-3 bg-red-50 text-red-600 border border-red-200 rounded-lg text-xs font-semibold hover:bg-red-100 disabled:opacity-50">
                     <Trash2 size={13} /> Delete
-                  </button>
+                  </button>}
                   <button onClick={clearGridSelection} className="ml-auto text-xs text-gray-500 hover:text-gray-700 flex items-center gap-1">
                     <X size={13} /> Clear
                   </button>
