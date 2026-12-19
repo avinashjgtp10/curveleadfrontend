@@ -59,9 +59,14 @@ export const newIdempotencyKey = () => (globalThis.crypto && typeof globalThis.c
 export const apiMessage = (err) => (err && err.response && err.response.data && err.response.data.error) || 'Something went wrong. Please try again.';
 
 // What the row's actions may be, given the entry and whether the user can manage payments.
+// A payment that was fully reversed (or a cancelled / failed entry) adds nothing to what was paid, so the server marks it
+// `removable`: the only useful action is to take it out of the list (nothing is deleted). Once removed (`hidden`, only visible
+// while "show removed" is on) it can be put back.
 export const rowActions = (e, canManage) => {
   if (!canManage || !e) return [];
-  if (e.kind === 'payment' && e.status === 'completed') return ['refund', 'reverse', 'correct', 'edit'];
+  if (e.hidden) return e.kind === 'reversal' ? [] : ['restore'];
+  if (e.removable) return ['remove'];
+  if (e.kind === 'payment' && e.status === 'completed') return ['refund', 'reverse', 'correct', 'edit', 'delete'];
   if (e.kind === 'payment' && e.status === 'pending') return ['complete', 'cancel'];
   return [];
 };
