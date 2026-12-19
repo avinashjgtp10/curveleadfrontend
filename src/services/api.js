@@ -388,7 +388,7 @@ export const cohortAPI = {
   health: () => api.get('/cohort/health'),   // cheap; 404 feature_off when the workspace has it off
 };
 export const financeAPI = {
-  getLead: (leadId) => api.get(`/finance/leads/${leadId}`),
+  getLead: (leadId, opts = {}) => api.get(`/finance/leads/${leadId}`, opts.includeHidden ? { params: { include_hidden: 1 } } : undefined),
   record: (leadId, data, key) => api.post(`/finance/leads/${leadId}/payments`, data, withKey(key)),
   refund: (id, data, key) => api.post(`/finance/payments/${id}/refund`, data, withKey(key)),
   reverse: (id, data, key) => api.post(`/finance/payments/${id}/reverse`, data, withKey(key)),
@@ -396,6 +396,8 @@ export const financeAPI = {
   complete: (id, data) => api.post(`/finance/payments/${id}/complete`, data),
   cancel: (id, data) => api.post(`/finance/payments/${id}/cancel`, data),
   amend: (id, data) => api.patch(`/finance/payments/${id}/details`, data),
+  hide: (id, data) => api.post(`/finance/payments/${id}/hide`, data),
+  restore: (id, data) => api.post(`/finance/payments/${id}/restore`, data),
   adjustBooked: (leadId, data) => api.post(`/finance/leads/${leadId}/booked-value/adjust`, data),
   audit: (leadId) => api.get('/finance/audit', { params: { lead_id: leadId } }),
 };

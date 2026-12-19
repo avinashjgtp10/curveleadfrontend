@@ -41,6 +41,11 @@ test('actions: managers get refund/reverse/correct/edit on completed payments an
   assert.deepEqual(rowActions({ kind: 'payment', status: 'completed' }, true), ['refund', 'reverse', 'correct', 'edit']);
   assert.deepEqual(rowActions({ kind: 'payment', status: 'pending' }, true), ['complete', 'cancel']);
   assert.deepEqual(rowActions({ kind: 'payment', status: 'completed' }, false), []);
+  assert.deepEqual(rowActions({ kind: 'payment', status: 'completed', removable: true }, true), ['remove'], 'a fully reversed payment can only be removed from the list');
+  assert.deepEqual(rowActions({ kind: 'payment', status: 'cancelled', removable: true }, true), ['remove']);
+  assert.deepEqual(rowActions({ kind: 'payment', status: 'completed', removable: true }, false), []);
+  assert.deepEqual(rowActions({ kind: 'payment', status: 'completed', hidden: true }, true), ['restore']);
+  assert.deepEqual(rowActions({ kind: 'reversal', status: 'completed', hidden: true }, true), [], 'a reversal is restored with its payment');
   for (const e of [{ kind: 'refund', status: 'completed' }, { kind: 'reversal', status: 'completed' }, { kind: 'payment', status: 'cancelled' }, { kind: 'payment', status: 'failed' }]) assert.deepEqual(rowActions(e, true), [], JSON.stringify(e));
 });
 

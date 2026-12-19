@@ -17,6 +17,8 @@ const ACTIONS = {
   correct: { title: 'Correct the amount', cta: 'Correct amount', reason: true, amount: true, note: 'The original is reversed and a new payment is recorded. Both stay visible.' },
   edit: { title: 'Edit payment details', cta: 'Save details', reason: true, details: true },
   complete: { title: 'Mark as received', cta: 'Mark received', date: true },
+  remove: { title: 'Remove from the list', cta: 'Remove from list', reason: true, note: 'Use this for a payment that was recorded by mistake and has already been reversed. It is taken out of this list together with its reversal. Nothing is deleted and the amount collected does not change; you can show it again at any time.' },
+  restore: { title: 'Show this entry again', cta: 'Show again', reason: true },
   booked: { title: 'Adjust the booked value', cta: 'Save adjustment', reason: true, amount: true, note: 'The booked value was frozen when the lead was marked Won, so later quote edits never change it. Use this only for an agreed change; the old value, the new value and your reason are kept.' },
 };
 
@@ -38,14 +40,15 @@ export default function FinancePanel({ leadId, onChanged }) {
   const [modal, setModal] = useState(null); // { type, payment? }
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
+  const [showRemoved, setShowRemoved] = useState(false);
   const keyRef = useRef(null);
   const workspaceCurrency = getWorkspaceCurrency();
   const fmt = (amount, currency) => money(amount, currency || workspaceCurrency, intlLocale());
 
   const load = useCallback(async () => {
-    try { const { data: d } = await financeAPI.getLead(leadId); setData(d); setError(''); }
+    try { const { data: d } = await financeAPI.getLead(leadId, { includeHidden: showRemoved }); setData(d); setError(''); }
     catch (e) { setError(apiMessage(e)); }
-  }, [leadId]);
+  }, [leadId, showRemoved]);
   useEffect(() => { load(); }, [load]);
 
   const open = (type, payment = null) => {
@@ -64,6 +67,8 @@ export default function FinancePanel({ leadId, onChanged }) {
       else if (type === 'correct') await financeAPI.correct(payment.id, { amount: f.amount, reason: f.reason, paid_on: f.paid_on }, keyRef.current);
       else if (type === 'edit') await financeAPI.amend(payment.id, { reason: f.reason, paid_on: f.paid_on, paid_on_basis: f.paid_on ? 'confirmed' : undefined, method: f.method, reference: f.reference, notes: f.notes });
       else if (type === 'complete') await financeAPI.complete(payment.id, { paid_on: f.paid_on });
+      else if (type === 'remove') await financeAPI.hide(payment.id, { reason: f.reason });
+      else if (type === 'restore') await financeAPI.restore(payment.id, { reason: f.reason });
       else if (type === 'booked') await financeAPI.adjustBooked(leadId, { value: f.amount, currency: f.currency, reason: f.reason });
       toast.success('Saved.'); close(); await load(); onChanged && onChanged();
     } catch (e) {
@@ -122,6 +127,12 @@ export default function FinancePanel({ leadId, onChanged }) {
 
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold">Payments</h3>
+        {(data.hidden_count > 0 || showRemoved) && (
+          <label className="ml-auto mr-3 inline-flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer">
+            <input type="checkbox" checked={showRemoved} onChange={(e) => setShowRemoved(e.target.checked)} />
+            Show removed entries{data.hidden_count > 0 ? ` (${data.hidden_count})` : ''}
+          </label>
+        )}
         {data.can_manage && <button onClick={() => open('record')} className="inline-flex items-center gap-1 text-xs bg-brand-600 text-white rounded-lg px-3 py-1.5"><Plus size={14} /> Record payment</button>}
       </div>
 
@@ -133,15 +144,15 @@ export default function FinancePanel({ leadId, onChanged }) {
               {data.payments.map((p) => {
                 const signed = signedAmount(p); const counted = p.status === 'completed';
                 return (
-                  <tr key={p.id} className={`border-b align-middle ${counted ? '' : 'text-gray-400'}`}>
+                  <tr key={p.id} className={`border-b align-middle ${counted && !p.hidden ? '' : 'text-gray-400'} ${p.hidden ? 'bg-gray-50' : ''}`}>
                     <td className="py-2 pr-3 whitespace-nowrap">{dateLabel(p)}</td>
                     <td className="py-2 pr-3">{KIND_LABEL[p.kind]}{p.replaces_id && <span className="block text-[10px] text-gray-400">replaces an earlier entry</span>}</td>
                     <td className={`py-2 pr-3 text-right whitespace-nowrap font-medium ${signed < 0 ? 'text-red-600' : ''}`}>{counted && signed < 0 ? '−' : ''}{money(Math.abs(Number(p.amount)), p.currency || workspaceCurrency, intlLocale())}</td>
                     <td className="py-2 pr-3 min-w-[120px]">{[p.method, p.reference].filter(Boolean).join(' · ')}{p.reason && <span className="block text-[10px] text-gray-500">{p.reason}</span>}{p.notes && <span className="block text-[10px] text-gray-500">{p.notes}</span>}</td>
-                    <td className="py-2 pr-3">{STATUS_LABEL[p.status]}</td>
+                    <td className="py-2 pr-3">{STATUS_LABEL[p.status]}{p.hidden && <span className="block text-[10px] text-gray-500">Removed from list{p.hidden_reason ? `: ${p.hidden_reason}` : ''}</span>}</td>
                     <td className="py-2 whitespace-nowrap">
                       {rowActions(p, data.can_manage).map((a) => (
-                        <button key={a} onClick={() => (a === 'cancel' ? cancelPending(p) : open(a, p))} className="text-brand-600 hover:underline mr-2">{{ refund: 'Refund', reverse: 'Reverse', correct: 'Correct', edit: 'Edit', complete: 'Mark received', cancel: 'Cancel' }[a]}</button>
+                        <button key={a} onClick={() => (a === 'cancel' ? cancelPending(p) : open(a, p))} className="text-brand-600 hover:underline mr-2">{{ refund: 'Refund', reverse: 'Reverse', correct: 'Correct', edit: 'Edit', complete: 'Mark received', cancel: 'Cancel', remove: 'Remove', restore: 'Show again' }[a]}</button>
                       ))}
                     </td>
                   </tr>
@@ -151,7 +162,7 @@ export default function FinancePanel({ leadId, onChanged }) {
           </table>
         </div>
       )}
-      <p className="text-[11px] text-gray-400">Payments are never deleted. A mistake is fixed with a reversal or a correction, and every change is kept in an audit trail.</p>
+      <p className="text-[11px] text-gray-400">Payments are never deleted. A mistake is fixed with a reversal or a correction. A payment that was reversed can be taken out of this list, which changes no amount, and every change is kept in an audit trail.</p>
 
       {modal && createPortal(
         <div className="fixed inset-0 bg-black/40 z-[200] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={cfg.title}>
